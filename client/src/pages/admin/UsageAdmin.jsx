@@ -1,6 +1,6 @@
 import { useDialog } from '../../components/admin/Dialog.jsx';
-import { useMemo, useState } from 'react';
-import { Trash2, ClipboardList, Check, Boxes, CalendarDays, Activity, FileSpreadsheet } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Trash2, ClipboardList, Check, Boxes, CalendarDays, Activity, FileSpreadsheet, Search, X } from 'lucide-react';
 import { useLoad } from '../../App.jsx';
 import { useAdmin } from '../../components/AdminLayout.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
@@ -56,6 +56,7 @@ export default function UsageAdmin() {
 
   async function save(e) {
     e.preventDefault();
+    if (!form.item_id) { setState({ busy: false, error: 'اختر المادة أولاً' }); return; }
     setState({ busy: true, error: '' });
     try {
       await api('/admin/inventory-usage', { method: 'POST', body: form });
@@ -98,15 +99,9 @@ export default function UsageAdmin() {
       <form className="drawer-form" onSubmit={save}>
         <FormSection icon={ClipboardList} title="تسجيل استخدام" help="اختر المادة والكمية، واكتب سبب الاستخدام بإيجاز.">
           <div className="field-row">
-            <label className="field"><span>المادة</span>
-              <select required value={form.item_id} onChange={(e) => set({ item_id: e.target.value })}>
-                <option value="">— اختر المادة —</option>
-                {items.data.map((it) => (
-                  <option key={it.id} value={it.id}>{it.name} (متوفر: {it.quantity}{it.unit ? ` ${it.unit}` : ''})</option>
-                ))}
-              </select>
-              {selected && <small className="field-help">المتوفر حالياً: {selected.quantity}{selected.unit ? ` ${selected.unit}` : ''}</small>}
-            </label>
+            <div className="field"><span>المادة</span>
+              <ProductPicker items={items.data} value={form.item_id} onChange={(id) => set({ item_id: id })} />
+            </div>
             <label className="field"><span>الكمية المستخدَمة</span>
               <input type="number" min="1" max={selected?.quantity || undefined} required value={form.quantity} onChange={(e) => set({ quantity: Number(e.target.value) })} />
             </label>
@@ -162,5 +157,81 @@ export default function UsageAdmin() {
         </div>
       )}
     </>
+  );
+}
+
+const stockText = (it) => `${it.quantity}${it.unit ? ` ${it.unit}` : ''}`;
+const MAX_MATCHES = 50;
+
+// Type-to-search product picker for the usage form: the plain <select> was
+// unusable once the inventory grew. Matches on name, category and manufacturer.
+function ProductPicker({ items, value, onChange }) {
+  const [text, setText] = useState('');
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const box = useRef(null);
+  const input = useRef(null);
+  const selected = items.find((it) => it.id === Number(value));
+
+  useEffect(() => {
+    const close = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, []);
+
+  const matches = useMemo(() => {
+    const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return items
+      .filter((it) => {
+        const hay = `${it.name} ${it.category || ''} ${it.manufacturer || ''}`.toLowerCase();
+        return words.every((w) => hay.includes(w));
+      })
+      .slice(0, MAX_MATCHES);
+  }, [items, text]);
+
+  const pick = (it) => { onChange(String(it.id)); setOpen(false); setText(''); };
+  const onKeyDown = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive((i) => Math.min(i + 1, matches.length - 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
+    else if (e.key === 'Enter' && open && matches[active]) { e.preventDefault(); pick(matches[active]); }
+    else if (e.key === 'Escape') setOpen(false);
+  };
+
+  if (selected && !open) {
+    return (
+      <div className="eq-picked">
+        <div className="eq-picker-main">
+          <strong>{selected.name}</strong>
+          <small>متوفر: {stockText(selected)}{selected.category && ` · ${selected.category}`}</small>
+        </div>
+        <button type="button" className="icon-btn" aria-label="تغيير المادة" onClick={() => { onChange(''); setText(''); setOpen(true); setTimeout(() => input.current?.focus()); }}><X size={15} aria-hidden="true" /></button>
+      </div>
+    );
+  }
+  return (
+    <div className="eq-picker" ref={box}>
+      <label className="filter-search">
+        <Search size={16} aria-hidden="true" />
+        <input ref={input} type="search" value={text} placeholder="ابحث باسم المادة أو الفئة أو الشركة…" aria-label="بحث عن مادة" onFocus={() => setOpen(true)} onKeyDown={onKeyDown} onChange={(e) => { setText(e.target.value); setActive(0); setOpen(true); }} />
+      </label>
+      {open && (
+        <ul className="eq-picker-list" role="listbox">
+          <li className="eq-picker-count" aria-hidden="true">{matches.length === 0 ? 'لا نتائج مطابقة' : `${matches.length} ${matches.length === 1 ? 'نتيجة' : 'نتائج'}${matches.length === MAX_MATCHES ? ' (الأولى — ضيّق البحث)' : ''}`}</li>
+          {matches.map((it, i) => (
+            <li key={it.id}>
+              <button type="button" role="option" aria-selected={i === active} className={i === active ? 'on' : ''} onMouseEnter={() => setActive(i)} onClick={() => pick(it)}>
+                <span className="eq-picker-main">
+                  <strong>{it.name}</strong>
+                  {(it.category || it.manufacturer) && <small>{[it.category, it.manufacturer].filter(Boolean).join(' · ')}</small>}
+                </span>
+                <span className="eq-picker-meta">
+                  {Number(it.quantity) > 0 ? <small>متوفر: {stockText(it)}</small> : <em>نفد</em>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

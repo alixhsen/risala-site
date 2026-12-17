@@ -2376,3 +2376,27 @@ tr.is-closed td { color: var(--ink-3); }
 .invoice-actions .btn.is-busy { opacity: 0.6; pointer-events: none; }
 .invoice-actions .field-help, .invoice-actions .error { flex-basis: 100%; }
 .icon-btn-ghost { visibility: hidden; }
+button.invoice-preview { padding: 0; cursor: zoom-in; }
+
+/* Invoice viewer */
+.inv-viewer { position: fixed; inset: 0; z-index: 300; display: flex; flex-direction: column; background: rgba(6, 18, 11, 0.94); }
+.inv-viewer-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: rgba(0, 0, 0, 0.35); border-bottom: 1px solid rgba(255, 255, 255, 0.08); color: #fff; flex-wrap: wrap; }
+.inv-viewer-title { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 15px; }
+.inv-viewer-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv-viewer-tools { display: flex; align-items: center; gap: 6px; }
+.inv-tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 40px; height: 40px; padding: 0 10px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; font-size: 14px; font-weight: 800; text-decoration: none; cursor: pointer; }
+.inv-tool:hover { background: rgba(255, 255, 255, 0.18); }
+.inv-tool:disabled { opacity: 0.35; cursor: default; }
+.inv-tool:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.inv-download { background: var(--gold); color: #10251a; }
+.inv-download:hover { background: var(--gold-light, #d8b877); }
+.inv-zoom { min-width: 48px; text-align: center; color: #cfe0d4; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.inv-sep { width: 1px; height: 24px; margin: 0 4px; background: rgba(255, 255, 255, 0.15); }
+.inv-viewer-stage { flex: 1; overflow: auto; display: grid; place-items: center; padding: 24px; }
+.inv-viewer-stage.is-zoomed { place-items: start; cursor: grab; }
+.inv-viewer-stage.is-zoomed:active { cursor: grabbing; }
+.inv-viewer-stage img { display: block; object-fit: contain; border-radius: 6px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); transition: transform 0.2s var(--ease); user-select: none; background: #fff; }
+.inv-viewer-pdf { flex: 1; width: 100%; border: 0; background: #fff; }
+.inv-viewer-error { color: #fff; font-weight: 700; }
+@media (max-width: 640px) { .inv-download span { display: none; } }
+@media (prefers-reduced-motion: reduce) { .inv-viewer-stage img { transition: none; } }

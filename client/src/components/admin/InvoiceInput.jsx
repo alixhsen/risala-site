@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import InvoiceViewer from './InvoiceViewer.jsx';
 import { FileText, Paperclip, ExternalLink } from 'lucide-react';
 import { uploadDocument } from '../../lib/api.js';
 
@@ -6,8 +7,9 @@ export const isPdf = (url) => /\.pdf$/i.test(url || '');
 
 // Attach one invoice or receipt: a PDF, or a photo taken with the phone's
 // camera. `value` is the stored URL, `onChange(url)` updates it.
-export default function InvoiceInput({ label = 'الفاتورة / الإيصال', value, onChange }) {
+export default function InvoiceInput({ label = 'الفاتورة / الإيصال', value, onChange, fileName }) {
   const [busy, setBusy] = useState(false);
+  const [viewing, setViewing] = useState(false);
   const [error, setError] = useState('');
 
   async function pick(e) {
@@ -31,9 +33,9 @@ export default function InvoiceInput({ label = 'الفاتورة / الإيصا�
       <span>{label}</span>
       <div className="invoice-row">
         {value ? (
-          <a className="invoice-preview" href={value} target="_blank" rel="noreferrer" title="فتح المرفق">
+          <button type="button" className="invoice-preview" onClick={() => setViewing(true)} title="عرض المرفق">
             {isPdf(value) ? <span className="invoice-pdf"><FileText size={26} aria-hidden="true" />PDF</span> : <img src={value} alt="الفاتورة المرفقة" />}
-          </a>
+          </button>
         ) : (
           <div className="invoice-empty"><Paperclip size={20} aria-hidden="true" /> لا مرفق</div>
         )}
@@ -44,7 +46,8 @@ export default function InvoiceInput({ label = 'الفاتورة / الإيصا�
           </label>
           {value && (
             <>
-              <a className="link" href={value} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> فتح</a>
+              <button type="button" className="link" onClick={() => setViewing(true)}><ExternalLink size={13} aria-hidden="true" /> عرض</button>
+              <a className="link" href={value} download={fileName || true}>تنزيل</a>
               <button type="button" className="link danger" onClick={() => onChange('')} disabled={busy}>إزالة</button>
             </>
           )}
@@ -52,6 +55,7 @@ export default function InvoiceInput({ label = 'الفاتورة / الإيصا�
           {error && <small className="error" role="alert">{error}</small>}
         </div>
       </div>
+      {viewing && value && <InvoiceViewer url={value} fileName={fileName} onClose={() => setViewing(false)} />}
     </div>
   );
 }

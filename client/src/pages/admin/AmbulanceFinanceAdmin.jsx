@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pencil, Trash2, Plus, Wallet, Check, X, FileSpreadsheet, ArrowDownCircle, ArrowUpCircle, Settings2, Paperclip } from 'lucide-react';
 import { useLoad } from '../../App.jsx';
 import InvoiceInput from '../../components/admin/InvoiceInput.jsx';
+import InvoiceViewer, { invoiceFileName } from '../../components/admin/InvoiceViewer.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
 import { StatTiles, FilterBar, ChipFilter, IconButton, EmptyPanel } from '../../components/admin/DataPage.jsx';
 import { api, formatDate, todayIso } from '../../lib/api.js';
@@ -45,6 +46,7 @@ export default function AmbulanceFinanceAdmin() {
   const { data, error, reload } = useLoad('/admin/ambulance-transactions', []);
   const categories = useLoad('/admin/ambulance-categories', []);
   const [form, setForm] = useState(null);
+  const [viewing, setViewing] = useState(null); // transaction whose invoice is open
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState('all');
@@ -192,7 +194,7 @@ export default function AmbulanceFinanceAdmin() {
                 <input maxLength={20} value={form.ambulance_number || ''} onChange={(e) => set({ ambulance_number: e.target.value })} />
               </label>
             </div>
-            <InvoiceInput label="الفاتورة / الإيصال (اختياري)" value={form.receipt_url || ''} onChange={(url) => set({ receipt_url: url })} />
+            <InvoiceInput label="الفاتورة / الإيصال (اختياري)" value={form.receipt_url || ''} onChange={(url) => set({ receipt_url: url })} fileName={invoiceFileName(form.receipt_url, [form.transaction_date, form.category])} />
             <label className="field"><span>ملاحظات</span>
               <textarea rows={3} value={form.notes || ''} onChange={(e) => set({ notes: e.target.value })} />
             </label>
@@ -255,7 +257,7 @@ export default function AmbulanceFinanceAdmin() {
                   {showCol('notes') && <td className="cell-wrap">{t.notes || '—'}</td>}
                   <td className="row-actions-icons">
                     {t.receipt_url
-                      ? <a className="icon-btn tone-brand" href={t.receipt_url} target="_blank" rel="noreferrer" aria-label="فتح الفاتورة" title="فتح الفاتورة"><Paperclip size={16} aria-hidden="true" /></a>
+                      ? <IconButton icon={Paperclip} label="عرض الفاتورة" tone="brand" onClick={() => setViewing(t)} />
                       : <span className="icon-btn icon-btn-ghost" aria-hidden="true" />}
                     <IconButton icon={Pencil} label="تعديل الحركة" onClick={() => { setFormError(''); setForm({ ...t, transaction_date: t.transaction_date ? String(t.transaction_date).slice(0, 10) : '' }); }} />
                     {isAdmin && <IconButton icon={Trash2} label="حذف الحركة" tone="danger" onClick={() => remove(t)} />}
@@ -265,6 +267,15 @@ export default function AmbulanceFinanceAdmin() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {viewing && (
+        <InvoiceViewer
+          url={viewing.receipt_url}
+          title={`فاتورة ${viewing.category || (viewing.type === 'income' ? 'إيراد' : 'مصروف')} · ${formatDate(viewing.transaction_date)}`}
+          fileName={invoiceFileName(viewing.receipt_url, [String(viewing.transaction_date || '').slice(0, 10), viewing.category])}
+          onClose={() => setViewing(null)}
+        />
       )}
     </>
   );

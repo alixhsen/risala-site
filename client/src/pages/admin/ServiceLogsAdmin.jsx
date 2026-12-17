@@ -98,7 +98,7 @@ export default function ServiceLogsAdmin() {
   const selectedType = form ? types.data.find((t) => t.id === Number(form.service_type_id)) : null;
   const memberNames = form ? team.data.filter((m) => form.member_ids.includes(m.id)).map((m) => m.name) : [];
   const dateLabel = form ? formatDate(form.service_date) : '';
-  const initialInfo = form ? { typeLabel: selectedType?.name || '', dateLabel, names: memberNames, body: form.notes } : null;
+  const initialInfo = form ? { typeLabel: selectedType?.name || '', typeColor: selectedType?.color || '', dateLabel, names: memberNames, body: form.notes } : null;
 
   return (
     <>
@@ -172,6 +172,7 @@ export default function ServiceLogsAdmin() {
               coverUrl={form.cover_url}
               dateLabel={dateLabel}
               typeLabel={selectedType?.name || ''}
+              typeColor={selectedType?.color || ''}
               summary={form.notes}
               body={form.notes}
               names={memberNames}

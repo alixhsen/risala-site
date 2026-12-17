@@ -64,7 +64,7 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
     names: (initialInfo?.names || []).join('، '),
     body: initialInfo?.body || '',
     typeColor: initialInfo?.typeColor || '#d62a2f',
-    summary: '',
+    summary: initialInfo?.summary || '',
   });
   const set = (patch) => setO((prev) => ({ ...prev, ...patch }));
   const size = SIZES[o.size];
@@ -74,22 +74,30 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
   const design = o.mode === 'frame' ? null : designByKey(o.design);
   const pickDesign = (key) => { saveDesign(key); set({ design: key }); };
 
-  // Keep the fields in step with the record being edited: the generator can
-  // be opened before its title, team or notes are filled in.
-  const infoKey = JSON.stringify(initialInfo || null);
+  // Keep the fields in step with the record being edited (the generator can
+  // be opened before its title, team or notes are filled in). Only a field
+  // whose source actually changed is copied over, so edits made here to the
+  // other fields are kept.
+  const source = {
+    title: initialTitle || '',
+    typeLabel: initialInfo?.typeLabel || '',
+    dateLabel: initialInfo?.dateLabel || '',
+    names: (initialInfo?.names || []).join('، '),
+    body: initialInfo?.body || '',
+    typeColor: initialInfo?.typeColor || '',
+    summary: initialInfo?.summary || '',
+  };
+  const sourceKey = JSON.stringify(source);
+  const lastSource = useRef(source);
   useEffect(() => {
-    if (initialTitle) set({ title: initialTitle });
-  }, [initialTitle]);
-  useEffect(() => {
-    if (!initialInfo) return;
-    set({
-      typeLabel: initialInfo.typeLabel || '',
-      dateLabel: initialInfo.dateLabel || '',
-      names: (initialInfo.names || []).join('، '),
-      body: initialInfo.body || '',
-      ...(initialInfo.typeColor ? { typeColor: initialInfo.typeColor } : {}),
-    });
-  }, [infoKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    const prev = lastSource.current;
+    lastSource.current = source;
+    const patch = {};
+    for (const [k, v] of Object.entries(source)) {
+      if (v !== prev[k] && (v || k !== 'title') && (v || k !== 'typeColor')) patch[k] = v;
+    }
+    if (Object.keys(patch).length) set(patch);
+  }, [sourceKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let alive = true;
@@ -250,7 +258,7 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
                 </label>
               </div>
               <label className="field"><span>نبذة قصيرة</span>
-                <textarea rows={3} value={o.summary} maxLength={220} onChange={(e) => set({ summary: e.target.value })} />
+                <textarea rows={3} value={o.summary} maxLength={500} onChange={(e) => set({ summary: e.target.value })} />
               </label>
             </>
           )}

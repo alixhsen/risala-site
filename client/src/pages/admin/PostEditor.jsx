@@ -77,6 +77,7 @@ export default function PostEditor() {
     dateLabel: formatDate(post.event_date),
     names: isMission ? team.data.filter((m) => post.paramedic_ids.includes(m.id)).map((m) => m.name) : [],
     body: post.body,
+    summary: post.summary,
   };
 
   return (

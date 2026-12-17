@@ -56,6 +56,27 @@ function rr(ctx, x, y, w, h, r) {
   }
 }
 
+// A single word wider than the line (a long hashtag or link) is cut into
+// pieces that fit, so it never runs off the image.
+function splitLong(ctx, word, maxW) {
+  if (ctx.measureText(word).width <= maxW) return [word];
+  const parts = [];
+  let cur = '';
+  for (const ch of word) {
+    if (cur && ctx.measureText(cur + ch).width > maxW) { parts.push(cur); cur = ch; } else cur += ch;
+  }
+  if (cur) parts.push(cur);
+  return parts;
+}
+
+// One line, cut with an ellipsis when wider than maxW (font must be set).
+function clip(ctx, text, maxW) {
+  let t = String(text || '');
+  if (ctx.measureText(t).width <= maxW) return t;
+  while (t.length > 1 && ctx.measureText(`${t}…`).width > maxW) t = t.slice(0, -1);
+  return `${t.trim()}…`;
+}
+
 // Word-wraps text, keeping blank-line paragraphs ('' marks a paragraph gap).
 // The last kept line gets an ellipsis when the text didn't fully fit.
 function wrap(ctx, text, maxW, maxLines = 99) {
@@ -64,7 +85,7 @@ function wrap(ctx, text, maxW, maxLines = 99) {
     if (!para.trim()) return;
     if (i && out.length) out.push('');
     let cur = '';
-    for (const word of para.trim().split(/\s+/)) {
+    for (const word of para.trim().split(/\s+/).flatMap((w) => splitLong(ctx, w, maxW))) {
       const t = cur ? `${cur} ${word}` : word;
       if (cur && ctx.measureText(t).width > maxW) { out.push(cur); cur = word; } else cur = t;
     }
@@ -217,7 +238,7 @@ function nameColumns(ctx, names, right, top, maxW, cols, s, st) {
     if (st.center) {
       ctx.fillStyle = st.fg;
       if (more) ltr(ctx, n, right - colW * (c + 0.5), y, 'center');
-      else ctx.fillText(n, right - colW * (c + 0.5), y);
+      else ctx.fillText(clip(ctx, n, colW - 16 * s), right - colW * (c + 0.5), y);
     } else if (more) {
       ctx.fillStyle = st.dot;
       ltr(ctx, n, right - c * colW - 22 * s, y, 'right');
@@ -228,16 +249,18 @@ function nameColumns(ctx, names, right, top, maxW, cols, s, st) {
       ctx.arc(x - 6 * s, y - 9 * s, 5 * s, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = st.fg;
-      ctx.fillText(n, x - 22 * s, y);
+      ctx.fillText(clip(ctx, n, colW - 34 * s), x - 22 * s, y);
     }
   });
   return top + 30 * s + (Math.ceil(items.length / cols) - 1) * rowH + 14 * s;
 }
 
-// "٥ تشرين الأول ٢٠٢٦" -> { day: '٥', rest: 'تشرين الأول ٢٠٢٦' }
+// "5 تشرين الأول 2026" -> { day: '5', rest: 'تشرين الأول 2026' }. A weekday
+// before the day ("الأحد، 5 ...") is dropped from the big date blocks.
 function dateParts(label) {
   const t = String(label || '').trim().split(/\s+/).filter(Boolean);
-  if (t.length > 1 && /^[0-9]{1,2}$/.test(t[0])) return { day: t[0], rest: t.slice(1).join(' ') };
+  const i = t.findIndex((w) => /^[0-9]{1,2}[،,]?$/.test(w));
+  if (i >= 0 && i < t.length - 1) return { day: t[i].replace(/[،,]/, ''), rest: t.slice(i + 1).join(' ') };
   return { day: '', rest: t.join(' ') };
 }
 const contact = (o) => [o.phone, o.instagramHandle].filter(Boolean);
@@ -299,12 +322,14 @@ function editorialCover(ctx, W, H, o) {
   if (o.typeLabel || o.dateLabel) {
     let x = box.r;
     if (o.typeLabel) {
-      const tw = textW(ctx, o.typeLabel, f(800, 26 * s)) + 44 * s;
+      ctx.font = f(800, 26 * s);
+      const label = clip(ctx, o.typeLabel, maxW * 0.55);
+      const tw = ctx.measureText(label).width + 44 * s;
       ctx.fillStyle = accent; rr(ctx, x - tw, y, tw, 52 * s, 8 * s); ctx.fill();
-      ctx.fillStyle = onAccent(accent); ctx.textAlign = 'right'; ctx.fillText(o.typeLabel, x - 22 * s, y + 36 * s);
+      ctx.fillStyle = onAccent(accent); ctx.textAlign = 'right'; ctx.fillText(label, x - 22 * s, y + 36 * s);
       x -= tw + 22 * s;
     }
-    if (o.dateLabel) { ctx.font = f(700, 26 * s); ctx.fillStyle = C.gold; ctx.textAlign = 'right'; ctx.fillText(o.dateLabel, x, y + 36 * s); }
+    if (o.dateLabel) { ctx.font = f(700, 26 * s); ctx.fillStyle = C.gold; ctx.textAlign = 'right'; ctx.fillText(clip(ctx, o.dateLabel, x - box.l), x, y + 36 * s); }
     y += 52 * s + 34 * s;
   }
   // title + summary sized to the room left
@@ -365,8 +390,8 @@ function editorialCard(ctx, W, H, o) {
       x -= ctx.measureText(bigDay(d.day)).width + 26 * s;
     }
     ctx.textAlign = 'right';
-    ctx.font = f(800, 32 * s); ctx.fillStyle = C.gold; ctx.fillText(d.rest || o.typeLabel || '', x, y + 52 * s);
-    ctx.font = f(400, 26 * s); ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.fillText(d.rest ? (o.typeLabel || '') : '', x, y + 100 * s);
+    ctx.font = f(800, 32 * s); ctx.fillStyle = C.gold; ctx.fillText(clip(ctx, d.rest || o.typeLabel || '', x - box.l), x, y + 52 * s);
+    ctx.font = f(400, 26 * s); ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.fillText(clip(ctx, d.rest ? (o.typeLabel || '') : '', x - box.l), x, y + 100 * s);
     y += 128 * s + 50 * s;
   }
   if (o.title) {
@@ -421,11 +446,13 @@ function dateTile(ctx, o, x, y, s) {
   let yy = y;
   if (d.day) { ctx.font = f(800, 84 * s); ctx.fillStyle = C.ink; ctx.fillText(bigDay(d.day), x + tw / 2, y + 96 * s); yy = y + 60 * s; }
   const [month, ...yr] = d.rest.split(/\s+(?=[0-9]{4}$)/);
-  ctx.font = f(700, 23 * s); ctx.fillStyle = C.green; ctx.fillText(month || '', x + tw / 2, yy + 78 * s);
-  ctx.font = f(600, 21 * s); ctx.fillStyle = '#8b938d'; ctx.fillText(yr.join(' '), x + tw / 2, yy + 108 * s);
+  ctx.font = f(700, 23 * s); ctx.fillStyle = C.green; ctx.fillText(clip(ctx, month || '', tw - 20 * s), x + tw / 2, yy + 78 * s);
+  ctx.font = f(600, 21 * s); ctx.fillStyle = '#8b938d'; ctx.fillText(clip(ctx, yr.join(' '), tw - 20 * s), x + tw / 2, yy + 108 * s);
 }
-function typePill(ctx, text, r, y, s) {
-  const kw = textW(ctx, text, f(700, 23 * s)) + 58 * s;
+function typePill(ctx, full, r, y, s) {
+  ctx.font = f(700, 23 * s);
+  const text = clip(ctx, full, 420 * s);
+  const kw = ctx.measureText(text).width + 58 * s;
   rr(ctx, r - kw, y, kw, 50 * s, 25 * s); ctx.fillStyle = 'rgba(255,255,255,.94)'; ctx.fill();
   ctx.fillStyle = C.red; ctx.beginPath(); ctx.arc(r - 22 * s, y + 25 * s, 6 * s, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = C.ink; ctx.textAlign = 'right'; ctx.fillText(text, r - 38 * s, y + 34 * s);
@@ -544,8 +571,10 @@ function nightFooter(ctx, o, W, H, s, r, l) {
   if (o.phone) { ctx.fillStyle = '#fff'; ltr(ctx, o.phone, r, H - 40 * s, 'right'); }
   if (o.instagramHandle) { ctx.fillStyle = C.gold; ltr(ctx, o.instagramHandle, l, H - 40 * s, 'left'); }
 }
-function liveBadge(ctx, text, r, y, s) {
-  const kw = textW(ctx, text, f(700, 22 * s)) + 64 * s;
+function liveBadge(ctx, full, r, y, s, maxW) {
+  ctx.font = f(700, 22 * s);
+  const text = clip(ctx, full, maxW - 64 * s);
+  const kw = ctx.measureText(text).width + 64 * s;
   rr(ctx, r - kw, y, kw, 46 * s, 23 * s); ctx.fillStyle = 'rgba(214,42,47,.18)'; ctx.fill();
   ctx.strokeStyle = 'rgba(214,42,47,.7)'; ctx.lineWidth = 1.5 * s; ctx.stroke();
   ctx.fillStyle = 'rgba(214,42,47,.35)'; ctx.beginPath(); ctx.arc(r - 22 * s, y + 23 * s, 13 * s, 0, Math.PI * 2); ctx.fill();
@@ -581,8 +610,9 @@ function nightCover(ctx, W, H, o) {
   const r = gx + gw - 40 * s;
   let y = gy + 40 * s;
   if (head) {
-    if (o.typeLabel) liveBadge(ctx, o.typeLabel, r, y, s);
-    if (o.dateLabel) { ctx.font = f(600, 22 * s); ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.textAlign = 'left'; ctx.fillText(o.dateLabel, gx + 40 * s, y + 31 * s); }
+    let badgeW = 0;
+    if (o.typeLabel) badgeW = liveBadge(ctx, o.typeLabel, r, y, s, inner * 0.6);
+    if (o.dateLabel) { ctx.font = f(600, 22 * s); ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.textAlign = 'left'; ctx.fillText(clip(ctx, o.dateLabel, inner - badgeW - 20 * s), gx + 40 * s, y + 31 * s); }
     y += head;
   }
   ctx.fillStyle = '#fff'; ctx.textAlign = 'right'; ctx.font = f(800, t.size);
@@ -667,7 +697,7 @@ function archPhoto(ctx, o, ax, ay, aw, ah, s) {
 function heritageText(ctx, o, cx, y, maxW, s, bottom) {
   ctx.textAlign = 'center';
   const meta = [o.typeLabel, o.dateLabel].filter(Boolean).join('  ·  ');
-  if (meta) { ctx.font = f(700, 24 * s); ctx.fillStyle = C.red; ctx.fillText(meta, cx, y); y += 30 * s; }
+  if (meta) { ctx.font = f(700, 24 * s); ctx.fillStyle = C.red; ctx.fillText(clip(ctx, meta, maxW), cx, y); y += 30 * s; }
   const t = fitWrap(ctx, o.title || '', 800, 56 * s, 30 * s, maxW, 3);
   ctx.font = f(800, t.size); ctx.fillStyle = C.deep;
   y = drawLines(ctx, t.lines, cx, y + t.size * 1.15, t.size * 1.4);
@@ -676,7 +706,7 @@ function heritageText(ctx, o, cx, y, maxW, s, bottom) {
     const n = Math.min(2, Math.floor((bottom - y - 50 * s) / (38 * s)));
     if (n > 0) y = drawLines(ctx, wrap(ctx, o.summary, maxW, n), cx, y + 12 * s, 38 * s);
   }
-  ornament(ctx, cx, y + 6 * s, Math.min(360 * s, maxW), s);
+  if (y + 6 * s < bottom) ornament(ctx, cx, y + 6 * s, Math.min(360 * s, maxW), s);
 }
 
 function heritageCover(ctx, W, H, o) {
@@ -726,7 +756,7 @@ function heritageCard(ctx, W, H, o) {
   ctx.textAlign = 'center';
   const meta = [o.typeLabel, o.dateLabel].filter(Boolean).join('  ·  ');
   const topY = wide ? ay + 30 * s : ay + 70 * s;
-  if (meta) { ctx.font = f(700, 24 * s); ctx.fillStyle = C.gold; ctx.fillText(meta, cx, topY); }
+  if (meta) { ctx.font = f(700, 24 * s); ctx.fillStyle = C.gold; ctx.fillText(clip(ctx, meta, aw - 200 * s), cx, topY); }
   if (o.title) {
     const t = fitWrap(ctx, o.title, 800, (wide ? 44 : 50) * s, 28 * s, aw - 160 * s, 2);
     ctx.font = f(800, t.size); ctx.fillStyle = '#fff';
@@ -765,7 +795,11 @@ export const designByKey = (key) => DESIGNS.find((d) => d.key === key);
 
 // Remembers the last design picked, per browser.
 const STORE = 'risala.design';
-export const savedDesign = () => { try { return localStorage.getItem(STORE) || 'classic'; } catch { return 'classic'; } };
+export const savedDesign = () => {
+  let key = '';
+  try { key = localStorage.getItem(STORE) || ''; } catch { /* storage unavailable */ }
+  return designByKey(key) ? key : 'classic';
+};
 export const saveDesign = (key) => { try { localStorage.setItem(STORE, key); } catch { /* private mode */ } };
 
 // Font weights the designs use; load them before drawing.

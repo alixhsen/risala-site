@@ -1561,6 +1561,7 @@ main { min-height: 60vh; }
 .gen-accent input[type="color"] { width: 46px; height: 34px; padding: 2px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; }
 .gen-accent small { flex-basis: 100%; font-weight: 600; color: var(--ink-3); }
 .social-design { display: grid; gap: 8px; }
+.social-both { justify-self: start; }
 .social-design > p { margin: 0; font-size: 14px; font-weight: 800; color: var(--ink-2); }
 
 .gen-drop { position: relative; display: grid; justify-items: center; gap: 4px; padding: 22px 16px; text-align: center; color: var(--ink-3); background: var(--surface-2); border: 1.5px dashed var(--line-strong); border-radius: 14px; cursor: pointer; transition: border-color .15s, background .15s; }

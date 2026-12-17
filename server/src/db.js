@@ -9,11 +9,25 @@ const DB_PATH = process.env.DB_FILE
   ? path.resolve(__dirname, '..', process.env.DB_FILE)
   : path.join(__dirname, '..', 'data', 'risala.db');
 
+// Small column additions applied when the server opens the database, so an
+// existing database picks them up without re-running `npm run db:init`
+// (which does the same check). Skipped while a table doesn't exist yet.
+const ADDED_COLUMNS = [
+  ['ServiceTypes', 'color', 'color TEXT'],
+];
+function addMissingColumns(conn) {
+  for (const [table, column, ddl] of ADDED_COLUMNS) {
+    const cols = conn.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+    if (cols.length && !cols.includes(column)) conn.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+  }
+}
+
 let db = null;
 function getDb() {
   if (!db) {
     db = new DatabaseSync(DB_PATH);
     db.exec('PRAGMA foreign_keys = ON');
+    addMissingColumns(db);
   }
   return db;
 }

@@ -873,11 +873,12 @@ router.get('/service-types', wrap(async (req, res) => {
 router.post('/service-types', adminOnly, wrap(async (req, res) => {
   const name = str(req.body.name, 100);
   if (!name) return res.status(400).json({ error: 'اسم الخدمة مطلوب' });
+  const color = str(req.body.color, 20) || null;
   const sort_order = Number.isInteger(Number(req.body.sort_order)) ? Number(req.body.sort_order) : 0;
   try {
     const [row] = await query(
-      'INSERT INTO dbo.ServiceTypes (name, sort_order) OUTPUT INSERTED.id VALUES (@name, @sort_order)',
-      { name, sort_order }
+      'INSERT INTO dbo.ServiceTypes (name, color, sort_order) OUTPUT INSERTED.id VALUES (@name, @color, @sort_order)',
+      { name, color, sort_order }
     );
     res.status(201).json({ id: row.id });
   } catch (err) {
@@ -892,8 +893,9 @@ router.put('/service-types/:id', adminOnly, wrap(async (req, res) => {
   if (!id || !name) return res.status(400).json({ error: 'اسم الخدمة مطلوب' });
   const sort_order = Number.isInteger(Number(req.body.sort_order)) ? Number(req.body.sort_order) : 0;
   const active = req.body.active === false ? 0 : 1;
-  await query('UPDATE dbo.ServiceTypes SET name = @name, sort_order = @sort_order, active = @active WHERE id = @id',
-    { id, name, sort_order, active });
+  const color = str(req.body.color, 20) || null;
+  await query('UPDATE dbo.ServiceTypes SET name = @name, color = @color, sort_order = @sort_order, active = @active WHERE id = @id',
+    { id, name, color, sort_order, active });
   res.json({ ok: true });
 }));
 

@@ -17,9 +17,10 @@ import GalleryTile from '../components/GalleryTile.jsx';
 import Lightbox from '../components/Lightbox.jsx';
 import useReveal from '../hooks/useReveal.js';
 import useCountUp from '../hooks/useCountUp.js';
-import { formatDate, formatWeekday, formatDayMonth, formatTime } from '../lib/api.js';
+import { formatDate, formatWeekday, formatDayMonth, formatTime, todayIso } from '../lib/api.js';
 import { waLink } from '../lib/links.js';
 import { LOGO } from '../lib/brand.js';
+import useTitle from '../hooks/useTitle.js';
 
 const SERVICES = [
   [Ambulance, 'إسعاف ونقل المصابين', 'استجابة سريعة وتقييم ميداني، ونقل آمن إلى أقرب مستشفى مجهّز.'],
@@ -101,6 +102,7 @@ function ImpactStat({ value, label, Icon, i }) {
 }
 
 export default function Home() {
+  useTitle();
   const { settings } = useSettings();
   const missions = useLoad('/public/posts?category=mission&limit=4', []);
   const activities = useLoad('/public/posts?category=activity&limit=3', []);
@@ -108,7 +110,7 @@ export default function Home() {
   const gallery = useLoad('/public/gallery', []);
   const team = useLoad('/public/team', []);
   const shifts = useLoad('/public/shifts', []);
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const today = todayIso();
   const [featured, ...moreMissions] = missions.data;
   const featuredRef = useReveal();
   const quoteRef = useReveal();
@@ -116,13 +118,14 @@ export default function Home() {
   const channelRef = useReveal();
   const [viewer, setViewer] = useState(null);
 
-  // Only positive figures are shown, so an unset or zero value never appears.
+  // Only figures with a non-zero number are shown, so an unset or zero value
+  // never appears; "50+" or Arabic digits (٥٠) still count.
   const stats = [
     [settings.stat_volunteers, 'متطوّع', Users],
     [settings.stat_missions, 'مهمة هذا العام', Siren],
     [settings.stat_vehicles, 'آلية إسعاف وإنقاذ', Ambulance],
     [settings.stat_years, 'سنة في الخدمة', Calendar],
-  ].filter(([n]) => Number(n) > 0);
+  ].filter(([n]) => /[1-9١-٩]/.test(String(n ?? '')));
 
   let bloodPhones = [];
   try { bloodPhones = JSON.parse(settings.blood_phones || '[]').filter(Boolean); } catch { bloodPhones = []; }
@@ -149,7 +152,7 @@ export default function Home() {
             <SecHead icon={Clock} kicker="التغطية الميدانية" title="جدول المناوبات" lead="فريق جاهز على مدار الأسبوع للاستجابة الفورية عند الحاجة." />
             <div className="shift-strip">
               {shifts.data.map((s) => (
-                <ShiftDay key={s.id} shift={s} isToday={s.shift_date.slice(0, 10) === todayIso} />
+                <ShiftDay key={s.id} shift={s} isToday={s.shift_date.slice(0, 10) === today} />
               ))}
             </div>
           </div>
@@ -185,7 +188,7 @@ export default function Home() {
             <div className="mission-board">
               <Link ref={featuredRef} to={`/missions/${featured.id}`} className="mission-lead reveal">
                 <div className="mission-lead-media">
-                  {featured.cover_url ? <img src={featured.cover_url} alt="" /> : <div className="cover-empty" />}
+                  {featured.cover_url ? <img src={featured.cover_url} alt="" fetchpriority="high" decoding="async" /> : <div className="cover-empty" />}
                   {featured.mission_type_name && (
                     <span className="mission-lead-type">
                       <TypeBadge name={featured.mission_type_name} color={featured.mission_type_color} />

@@ -1,8 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { api } from './lib/api.js';
 import SiteLayout from './components/SiteLayout.jsx';
-import AdminLayout from './components/AdminLayout.jsx';
 import Home from './pages/Home.jsx';
 import About from './pages/About.jsx';
 import Team from './pages/Team.jsx';
@@ -14,60 +13,69 @@ import PostDetail from './pages/PostDetail.jsx';
 import Gallery from './pages/Gallery.jsx';
 import Contact from './pages/Contact.jsx';
 import BloodDonation from './pages/BloodDonation.jsx';
-import Login from './pages/admin/Login.jsx';
-import Dashboard from './pages/admin/Dashboard.jsx';
-import Posts from './pages/admin/Posts.jsx';
-import PostEditor from './pages/admin/PostEditor.jsx';
-import MissionTypesAdmin from './pages/admin/MissionTypesAdmin.jsx';
-import Reports from './pages/admin/Reports.jsx';
-import YearlyReport from './pages/admin/YearlyReport.jsx';
-import MemberReports from './pages/admin/MemberReports.jsx';
-import InventoryReport from './pages/admin/InventoryReport.jsx';
-import InventoryAdmin from './pages/admin/InventoryAdmin.jsx';
-import InventoryUnitsAdmin from './pages/admin/InventoryUnitsAdmin.jsx';
-import InventoryCategoriesAdmin from './pages/admin/InventoryCategoriesAdmin.jsx';
-import InventoryAssetsAdmin from './pages/admin/InventoryAssetsAdmin.jsx';
-import AmbulanceFinanceAdmin from './pages/admin/AmbulanceFinanceAdmin.jsx';
-import AmbulanceCategoriesAdmin from './pages/admin/AmbulanceCategoriesAdmin.jsx';
-import AmbulanceAssetsAdmin from './pages/admin/AmbulanceAssetsAdmin.jsx';
-import ScheduleAdmin from './pages/admin/ScheduleAdmin.jsx';
-import BloodDonationsAdmin from './pages/admin/BloodDonationsAdmin.jsx';
-import BloodDonorsAdmin from './pages/admin/BloodDonorsAdmin.jsx';
-import CommunityDonationsAdmin from './pages/admin/CommunityDonationsAdmin.jsx';
-import DonationItemTypesAdmin from './pages/admin/DonationItemTypesAdmin.jsx';
-import DocumentsAdmin from './pages/admin/DocumentsAdmin.jsx';
-import DocumentFill from './pages/admin/DocumentFill.jsx';
-import UsageAdmin from './pages/admin/UsageAdmin.jsx';
-import LoanedItemsAdmin from './pages/admin/LoanedItemsAdmin.jsx';
-import ServiceTypesAdmin from './pages/admin/ServiceTypesAdmin.jsx';
-import ServiceLogsAdmin from './pages/admin/ServiceLogsAdmin.jsx';
-import TeamAdmin from './pages/admin/TeamAdmin.jsx';
-import GalleryAdmin from './pages/admin/GalleryAdmin.jsx';
-import Generator from './pages/admin/Generator.jsx';
-import Messages from './pages/admin/Messages.jsx';
-import Settings from './pages/admin/Settings.jsx';
-import Users from './pages/admin/Users.jsx';
-import EquipmentDashboard from './pages/admin/equipment/EquipmentDashboard.jsx';
-import EquipmentCustody from './pages/admin/equipment/EquipmentCustody.jsx';
-import EquipmentIssue from './pages/admin/equipment/EquipmentIssue.jsx';
-import EquipmentTypes from './pages/admin/equipment/EquipmentTypes.jsx';
-import EquipmentLog from './pages/admin/equipment/EquipmentLog.jsx';
-import EquipmentReports from './pages/admin/equipment/EquipmentReports.jsx';
+
+// The admin panel (and its PDF, image and chart libraries) loads only when
+// someone opens /admin, so public visitors never download it.
+const AdminLayout = lazy(() => import('./components/AdminLayout.jsx'));
+const Login = lazy(() => import('./pages/admin/Login.jsx'));
+const Dashboard = lazy(() => import('./pages/admin/Dashboard.jsx'));
+const Posts = lazy(() => import('./pages/admin/Posts.jsx'));
+const PostEditor = lazy(() => import('./pages/admin/PostEditor.jsx'));
+const MissionTypesAdmin = lazy(() => import('./pages/admin/MissionTypesAdmin.jsx'));
+const Reports = lazy(() => import('./pages/admin/Reports.jsx'));
+const YearlyReport = lazy(() => import('./pages/admin/YearlyReport.jsx'));
+const MemberReports = lazy(() => import('./pages/admin/MemberReports.jsx'));
+const InventoryReport = lazy(() => import('./pages/admin/InventoryReport.jsx'));
+const InventoryAdmin = lazy(() => import('./pages/admin/InventoryAdmin.jsx'));
+const InventoryUnitsAdmin = lazy(() => import('./pages/admin/InventoryUnitsAdmin.jsx'));
+const InventoryCategoriesAdmin = lazy(() => import('./pages/admin/InventoryCategoriesAdmin.jsx'));
+const InventoryAssetsAdmin = lazy(() => import('./pages/admin/InventoryAssetsAdmin.jsx'));
+const AmbulanceFinanceAdmin = lazy(() => import('./pages/admin/AmbulanceFinanceAdmin.jsx'));
+const AmbulanceCategoriesAdmin = lazy(() => import('./pages/admin/AmbulanceCategoriesAdmin.jsx'));
+const AmbulanceAssetsAdmin = lazy(() => import('./pages/admin/AmbulanceAssetsAdmin.jsx'));
+const ScheduleAdmin = lazy(() => import('./pages/admin/ScheduleAdmin.jsx'));
+const BloodDonationsAdmin = lazy(() => import('./pages/admin/BloodDonationsAdmin.jsx'));
+const BloodDonorsAdmin = lazy(() => import('./pages/admin/BloodDonorsAdmin.jsx'));
+const CommunityDonationsAdmin = lazy(() => import('./pages/admin/CommunityDonationsAdmin.jsx'));
+const DonationItemTypesAdmin = lazy(() => import('./pages/admin/DonationItemTypesAdmin.jsx'));
+const DocumentsAdmin = lazy(() => import('./pages/admin/DocumentsAdmin.jsx'));
+const DocumentFill = lazy(() => import('./pages/admin/DocumentFill.jsx'));
+const UsageAdmin = lazy(() => import('./pages/admin/UsageAdmin.jsx'));
+const LoanedItemsAdmin = lazy(() => import('./pages/admin/LoanedItemsAdmin.jsx'));
+const ServiceTypesAdmin = lazy(() => import('./pages/admin/ServiceTypesAdmin.jsx'));
+const ServiceLogsAdmin = lazy(() => import('./pages/admin/ServiceLogsAdmin.jsx'));
+const TeamAdmin = lazy(() => import('./pages/admin/TeamAdmin.jsx'));
+const GalleryAdmin = lazy(() => import('./pages/admin/GalleryAdmin.jsx'));
+const Generator = lazy(() => import('./pages/admin/Generator.jsx'));
+const Messages = lazy(() => import('./pages/admin/Messages.jsx'));
+const Settings = lazy(() => import('./pages/admin/Settings.jsx'));
+const Users = lazy(() => import('./pages/admin/Users.jsx'));
+const EquipmentDashboard = lazy(() => import('./pages/admin/equipment/EquipmentDashboard.jsx'));
+const EquipmentCustody = lazy(() => import('./pages/admin/equipment/EquipmentCustody.jsx'));
+const EquipmentIssue = lazy(() => import('./pages/admin/equipment/EquipmentIssue.jsx'));
+const EquipmentTypes = lazy(() => import('./pages/admin/equipment/EquipmentTypes.jsx'));
+const EquipmentLog = lazy(() => import('./pages/admin/equipment/EquipmentLog.jsx'));
+const EquipmentReports = lazy(() => import('./pages/admin/equipment/EquipmentReports.jsx'));
 
 // Site-wide settings (name, logo, phone…) loaded once and shared everywhere.
 const SettingsContext = createContext({ settings: {}, reload: () => {} });
 export const useSettings = () => useContext(SettingsContext);
 
 // Small data-loading hook: { data, error, loading, reload }.
+// Only the latest request may set the state: when `path` changes quickly
+// (filters, paging) an older, slower answer must not overwrite the newer one.
 export function useLoad(path, fallback) {
   const [state, setState] = useState({ data: fallback, error: '', loading: true });
+  const latest = useRef(0);
   const reload = useCallback(() => {
+    const id = ++latest.current;
     if (!path) { setState({ data: fallback, error: '', loading: false }); return; }
+    setState((s) => (s.loading ? s : { ...s, loading: true }));
     api(path)
-      .then((data) => setState({ data, error: '', loading: false }))
-      .catch((err) => setState((s) => ({ ...s, error: err.message, loading: false })));
+      .then((data) => { if (id === latest.current) setState({ data, error: '', loading: false }); })
+      .catch((err) => { if (id === latest.current) setState((s) => ({ ...s, error: err.message, loading: false })); });
   }, [path]);
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => { reload(); return () => { latest.current += 1; }; }, [reload]);
   return { ...state, reload };
 }
 
@@ -77,10 +85,10 @@ export default function App() {
     api('/public/settings').then(setSettings).catch(() => {});
   }, []);
   useEffect(() => { reload(); }, [reload]);
-  useEffect(() => { if (settings.site_name) document.title = settings.site_name; }, [settings.site_name]);
 
   return (
     <SettingsContext.Provider value={{ settings, reload }}>
+      <Suspense fallback={<div className="admin-loading"><span className="loader" /> جارٍ التحميل…</div>}>
       <Routes>
         <Route element={<SiteLayout />}>
           <Route path="/" element={<Home />} />
@@ -140,6 +148,7 @@ export default function App() {
         </Route>
         <Route path="*" element={<SiteLayout notFound />} />
       </Routes>
+      </Suspense>
     </SettingsContext.Provider>
   );
 }

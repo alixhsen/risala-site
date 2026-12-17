@@ -2,6 +2,7 @@ import { useDialog } from '../../components/admin/Dialog.jsx';
 import { useMemo, useState } from 'react';
 import { useLoad } from '../../App.jsx';
 import { api } from '../../lib/api.js';
+import { useAdmin } from '../../components/AdminLayout.jsx';
 
 const EMPTY = { name: '', kind: 'income', sort_order: 0, active: true };
 const KIND_LABEL = { income: 'إيراد', outcome: 'مصروف' };
@@ -9,6 +10,7 @@ const KIND_LABEL = { income: 'إيراد', outcome: 'مصروف' };
 // Managed lists of income sources (تبرعات، دعم جهة...) and outcome types
 // (وقود، صيانة...) for the ambulance ledger - one table, split by `kind`.
 export default function AmbulanceCategoriesAdmin() {
+  const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
   const { data, error, reload } = useLoad('/admin/ambulance-categories', []);
   const [form, setForm] = useState(null);
@@ -65,7 +67,7 @@ export default function AmbulanceCategoriesAdmin() {
               </select>
             </label>
             <label className="field"><span>الترتيب</span>
-              <input type="number" value={form.sort_order} onChange={(e) => set({ sort_order: Number(e.target.value) })} />
+              <input type="number" value={form.sort_order} onChange={(e) => set({ sort_order: e.target.value === '' ? '' : Number(e.target.value) })} />
             </label>
           </div>
           <label className="check"><input type="checkbox" checked={!!form.active} onChange={(e) => set({ active: e.target.checked })} /> ظاهرة عند اختيار فئة</label>
@@ -87,7 +89,7 @@ export default function AmbulanceCategoriesAdmin() {
                 <td>{c.active ? 'نعم' : 'لا'}</td>
                 <td className="row-actions">
                   <button className="link" onClick={() => setForm({ ...c, active: !!c.active })}>تعديل</button>
-                  <button className="link danger" onClick={() => remove(c)}>حذف</button>
+                  {isAdmin && <button className="link danger" onClick={() => remove(c)}>حذف</button>}
                 </td>
               </tr>
             ))}

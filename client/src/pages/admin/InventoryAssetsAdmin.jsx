@@ -5,8 +5,9 @@ import { useLoad } from '../../App.jsx';
 import ImageInput from '../../components/ImageInput.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
 import { StatTiles, FilterBar, ChipFilter, IconButton, EmptyPanel, Thumb } from '../../components/admin/DataPage.jsx';
-import { api, formatDate } from '../../lib/api.js';
+import { api, formatDate, todayIso } from '../../lib/api.js';
 import { toCsv, downloadCsv } from '../../lib/csv.js';
+import { useAdmin } from '../../components/AdminLayout.jsx';
 
 const ASSET_CONDITIONS = ['ممتاز', 'جيد', 'يحتاج صيانة', 'خارج الخدمة'];
 const EMPTY = {
@@ -20,6 +21,7 @@ const EMPTY = {
 // thresholds, so it gets its own page separate from consumable stock
 // (`InventoryAdmin.jsx`).
 export default function InventoryAssetsAdmin() {
+  const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
   const { data: allItems, error, reload } = useLoad('/admin/inventory-items', []);
   const units = useLoad('/admin/inventory-units', []);
@@ -60,7 +62,7 @@ export default function InventoryAssetsAdmin() {
       { label: 'المصدر', value: 'source' },
       { label: 'ملاحظات', value: 'notes' },
     ];
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = todayIso();
     downloadCsv(`الأصول-الثابتة-${stamp}`, toCsv(columns, rows));
   }
 
@@ -132,7 +134,7 @@ export default function InventoryAssetsAdmin() {
                 <small className="field-help">فئة جديدة؟ أضفها من <a href="/admin/inventory-categories" target="_blank" rel="noreferrer">فئات المخزون</a>.</small>
               </label>
               <label className="field"><span>الكمية</span>
-                <input type="number" min="0" value={form.quantity} onChange={(e) => set({ quantity: Number(e.target.value) })} />
+                <input type="number" min="0" value={form.quantity} onChange={(e) => set({ quantity: e.target.value === '' ? '' : Number(e.target.value) })} />
               </label>
             </div>
             <div className="field-row">
@@ -210,7 +212,7 @@ export default function InventoryAssetsAdmin() {
                       ...it,
                       last_maintenance_date: it.last_maintenance_date ? String(it.last_maintenance_date).slice(0, 10) : '',
                     }); }} />
-                    <IconButton icon={Trash2} label="حذف المعدة" tone="danger" onClick={() => remove(it)} />
+                    {isAdmin && <IconButton icon={Trash2} label="حذف المعدة" tone="danger" onClick={() => remove(it)} />}
                   </td>
                 </tr>
               ))}

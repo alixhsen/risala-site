@@ -3,6 +3,7 @@
 // single-page jsPDF page. Same export as before: downloadLoanReceipt().
 import { loadImage } from './cover.js';
 import { formatDate } from './api.js';
+import { ltrText } from './bidi.js';
 
 const FONT = '"Cairo", "Segoe UI", Tahoma, sans-serif';
 const W = 1000;
@@ -20,20 +21,18 @@ function font(ctx, size, weight = 700) {
 
 // Splits text into lines that fit maxW (words are kept whole).
 function wrap(ctx, text, maxW) {
-  const words = String(text || '').split(/\s+/);
-  const lines = [];
-  let line = '';
-  for (const w of words) {
-    const test = line ? `${line} ${w}` : w;
-    if (ctx.measureText(test).width > maxW && line) {
-      lines.push(line);
-      line = w;
-    } else {
-      line = test;
+  // Line breaks the user typed are kept; words are kept whole.
+  const out = [];
+  for (const para of String(text || '').split(/\n+/)) {
+    const words = para.split(/\s+/).filter(Boolean);
+    let line = '';
+    for (const w of words) {
+      const test = line ? `${line} ${w}` : w;
+      if (ctx.measureText(test).width > maxW && line) { out.push(line); line = w; } else line = test;
     }
+    if (line) out.push(line);
   }
-  if (line) lines.push(line);
-  return lines;
+  return out;
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -117,7 +116,7 @@ async function drawReceipt(ctx, { settings, loan }) {
   const tiles = [
     ['الغرض المسلَّم', loan.item_name || '—'],
     ['اسم المستلم', loan.recipient_name || '—'],
-    ['رقم الهاتف', loan.recipient_phone || '—'],
+    ['رقم الهاتف', ltrText(loan.recipient_phone) || '—'],
     ['تاريخ التسليم', formatDate(loan.loan_date) || '—'],
     ['تاريخ الإعادة', returned ? (formatDate(loan.return_date) || '—') : 'لم تتم بعد'],
     ['رقم الإيصال', receiptNo],
@@ -234,7 +233,7 @@ async function drawReceipt(ctx, { settings, loan }) {
   ctx.textAlign = 'right';
   ctx.fillText(orgName, W - M, H - 52);
   ctx.textAlign = 'left';
-  ctx.fillText([settings.phone, receiptNo].filter(Boolean).join(' · '), M, H - 52);
+  ctx.fillText([settings.phone, receiptNo].filter(Boolean).map(ltrText).join(' · '), M, H - 52);
 }
 
 // Shrinks a value's font until it fits the width (keeps the tile tidy).

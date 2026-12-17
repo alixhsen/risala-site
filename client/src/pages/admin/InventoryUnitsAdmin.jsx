@@ -2,6 +2,7 @@ import { useDialog } from '../../components/admin/Dialog.jsx';
 import { useState } from 'react';
 import { useLoad } from '../../App.jsx';
 import { api } from '../../lib/api.js';
+import { useAdmin } from '../../components/AdminLayout.jsx';
 
 const EMPTY = { name: '', sort_order: 0, active: true };
 
@@ -9,6 +10,7 @@ const EMPTY = { name: '', sort_order: 0, active: true };
 // unit dropdown on each inventory item, and can grow as new packaging types
 // show up without needing a code change.
 export default function InventoryUnitsAdmin() {
+  const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
   const { data, error, reload } = useLoad('/admin/inventory-units', []);
   const [form, setForm] = useState(null);
@@ -51,7 +53,7 @@ export default function InventoryUnitsAdmin() {
               <input required maxLength={30} value={form.name} onChange={(e) => set({ name: e.target.value })} />
             </label>
             <label className="field"><span>الترتيب</span>
-              <input type="number" value={form.sort_order} onChange={(e) => set({ sort_order: Number(e.target.value) })} />
+              <input type="number" value={form.sort_order} onChange={(e) => set({ sort_order: e.target.value === '' ? '' : Number(e.target.value) })} />
             </label>
           </div>
           <label className="check"><input type="checkbox" checked={!!form.active} onChange={(e) => set({ active: e.target.checked })} /> ظاهرة عند اختيار وحدة</label>
@@ -73,7 +75,7 @@ export default function InventoryUnitsAdmin() {
                 <td>{u.active ? 'نعم' : 'لا'}</td>
                 <td className="row-actions">
                   <button className="link" onClick={() => setForm({ ...u, active: !!u.active })}>تعديل</button>
-                  <button className="link danger" onClick={() => remove(u)}>حذف</button>
+                  {isAdmin && <button className="link danger" onClick={() => remove(u)}>حذف</button>}
                 </td>
               </tr>
             ))}

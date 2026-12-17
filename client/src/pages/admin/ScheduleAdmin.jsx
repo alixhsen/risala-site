@@ -5,16 +5,16 @@ import { useLoad, useSettings } from '../../App.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
 import { StatTiles, EmptyPanel, IconButton } from '../../components/admin/DataPage.jsx';
 import ParamedicPicker from '../../components/ParamedicPicker.jsx';
-import { api, formatDate } from '../../lib/api.js';
+import { api, formatDate, todayIso, isoDate } from '../../lib/api.js';
 import { generateScheduleReport } from '../../lib/scheduleReport.js';
+import { useAdmin } from '../../components/AdminLayout.jsx';
 
 const EMPTY = { shift_date: '', start_time: '', end_time: '', notes: '', member_ids: [] };
 
-function todayIso() { return new Date().toISOString().slice(0, 10); }
 function addDays(iso, n) {
-  const d = new Date(`${iso}T00:00:00`);
+  const d = new Date(`${iso}T12:00:00`);
   d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
+  return isoDate(d);
 }
 // SQL Server's TIME columns come back from the API as a full ISO datetime
 // ("1970-01-01T08:00:00.000Z"), not the plain "08:00" the <input type="time">
@@ -36,11 +36,12 @@ function timeLabel(t) {
 // generator that turns a date range's shifts into a branded poster image,
 // same spirit and code as the activity cover generator.
 export default function ScheduleAdmin() {
+  const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
   const { settings } = useSettings();
   const [from, setFrom] = useState(todayIso());
   const [to, setTo] = useState(addDays(todayIso(), 6));
-  const { data, error, reload } = useLoad(`/admin/shifts?from=${from}&to=${to}`, []);
+  const { data, error, loading, reload } = useLoad(`/admin/shifts?from=${from}&to=${to}`, []);
   const [form, setForm] = useState(null);
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -129,7 +130,7 @@ export default function ScheduleAdmin() {
         </form>
       )}
 
-      {data.length === 0 && <EmptyPanel icon={Clock} title="لا مناوبات في هذه الفترة" text="أضف أول مناوبة من الزر أعلاه." />}
+      {!error && !loading && data.length === 0 && <EmptyPanel icon={Clock} title="لا مناوبات في هذه الفترة" text="أضف أول مناوبة من الزر أعلاه." />}
 
       {data.length > 0 && (
         <div className="table-wrap admin-table">
@@ -144,7 +145,7 @@ export default function ScheduleAdmin() {
                   <td>{s.notes || '—'}</td>
                   <td className="row-actions-icons">
                     <IconButton icon={Pencil} label="تعديل المناوبة" onClick={() => { setFormError(''); setForm({ ...s, shift_date: s.shift_date?.slice(0, 10), start_time: toHHMM(s.start_time), end_time: toHHMM(s.end_time), member_ids: s.members.map((m) => m.id) }); }} />
-                    <IconButton icon={Trash2} label="حذف المناوبة" tone="danger" onClick={() => remove(s)} />
+                    {isAdmin && <IconButton icon={Trash2} label="حذف المناوبة" tone="danger" onClick={() => remove(s)} />}
                   </td>
                 </tr>
               ))}

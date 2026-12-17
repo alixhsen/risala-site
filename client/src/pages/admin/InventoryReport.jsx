@@ -21,7 +21,10 @@ const EXPIRY_CHIP = { expired: 'expired', expiring: 'expiring', ok: 'ok', none: 
 
 export default function InventoryReport() {
   const { settings } = useSettings();
-  const items = useLoad('/admin/inventory-items', []);
+  const allItems = useLoad('/admin/inventory-items', []);
+  // Fixed assets share the table but are not consumable stock.
+  const stockItems = useMemo(() => allItems.data.filter((it) => !it.is_asset), [allItems.data]);
+  const items = { ...allItems, data: stockItems };
   const usage = useLoad('/admin/inventory-usage', []);
   const loans = useLoad('/admin/loaned-items', []);
   const [year, setYear] = useState(now.getFullYear());
@@ -107,6 +110,7 @@ export default function InventoryReport() {
   }
 
   const loading = items.loading || usage.loading || loans.loading;
+  const loadError = items.error || usage.error || loans.error;
 
   return (
     <>
@@ -134,6 +138,7 @@ export default function InventoryReport() {
       />
 
       {error && <p className="error" role="alert">{error}</p>}
+      {loadError && <p className="error" role="alert">{loadError}</p>}
 
       <StatTiles items={[
         { label: 'أصناف المخزون', value: items.data.length, tone: 'brand' },

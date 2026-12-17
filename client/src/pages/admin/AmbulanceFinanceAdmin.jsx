@@ -5,13 +5,14 @@ import { useLoad } from '../../App.jsx';
 import ImageInput from '../../components/ImageInput.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
 import { StatTiles, FilterBar, ChipFilter, IconButton, EmptyPanel } from '../../components/admin/DataPage.jsx';
-import { api, formatDate } from '../../lib/api.js';
+import { api, formatDate, todayIso } from '../../lib/api.js';
 import { toCsv, downloadCsv } from '../../lib/csv.js';
+import { useAdmin } from '../../components/AdminLayout.jsx';
 
-const EMPTY = {
+const EMPTY = () => ({
   type: 'income', amount: '', category: '', ambulance_number: '160', party: '',
-  transaction_date: new Date().toISOString().slice(0, 10), receipt_url: '', notes: '',
-};
+  transaction_date: todayIso(), receipt_url: '', notes: '',
+});
 const money = (n) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(n || 0));
 
 // Which grid columns a viewer wants shown - a display preference, so it
@@ -39,6 +40,7 @@ function loadGridColumns() {
 // ambulance, one combined ledger. `ambulance_number` lets a future second
 // vehicle be filtered separately without changing the data model.
 export default function AmbulanceFinanceAdmin() {
+  const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
   const { data, error, reload } = useLoad('/admin/ambulance-transactions', []);
   const categories = useLoad('/admin/ambulance-categories', []);
@@ -85,7 +87,7 @@ export default function AmbulanceFinanceAdmin() {
       { label: 'رقم السيارة', value: 'ambulance_number' },
       { label: 'ملاحظات', value: 'notes' },
     ];
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = todayIso();
     downloadCsv(`السجل-المالي-للإسعاف-${stamp}`, toCsv(columns, rows));
   }
 
@@ -125,7 +127,7 @@ export default function AmbulanceFinanceAdmin() {
             <button type="button" className="btn" onClick={exportRows} disabled={rows.length === 0} title="تصدير الحركات المعروضة في القائمة">
               <FileSpreadsheet size={16} aria-hidden="true" /> تصدير CSV
             </button>
-            <button type="button" className="btn primary" onClick={() => { setFormError(''); setForm(EMPTY); }}><Plus size={16} aria-hidden="true" /> حركة جديدة</button>
+            <button type="button" className="btn primary" onClick={() => { setFormError(''); setForm(EMPTY()); }}><Plus size={16} aria-hidden="true" /> حركة جديدة</button>
           </>
         )}
       />
@@ -252,7 +254,7 @@ export default function AmbulanceFinanceAdmin() {
                   {showCol('notes') && <td className="cell-wrap">{t.notes || '—'}</td>}
                   <td className="row-actions-icons">
                     <IconButton icon={Pencil} label="تعديل الحركة" onClick={() => { setFormError(''); setForm({ ...t, transaction_date: t.transaction_date ? String(t.transaction_date).slice(0, 10) : '' }); }} />
-                    <IconButton icon={Trash2} label="حذف الحركة" tone="danger" onClick={() => remove(t)} />
+                    {isAdmin && <IconButton icon={Trash2} label="حذف الحركة" tone="danger" onClick={() => remove(t)} />}
                   </td>
                 </tr>
               ))}

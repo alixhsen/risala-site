@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useRef } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Siren, ArrowLeft, Calendar, Users, Search } from 'lucide-react';
 import { useLoad } from '../App.jsx';
 import { formatDate } from '../lib/api.js';
@@ -7,12 +7,17 @@ import PostCard from '../components/PostCard.jsx';
 import TypeBadge from '../components/TypeBadge.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Pagination from '../components/Pagination.jsx';
+import useTitle from '../hooks/useTitle.js';
 
 const PAGE_SIZE = 13; // page 1: 1 featured + 12 in the grid; other pages: 13 in the grid
 
 export default function Missions() {
-  const [typeId, setTypeId] = useState('');
-  const [page, setPage] = useState(1);
+  useTitle('المهام');
+  // Type and page live in the URL, so Back from a mission returns to the same list.
+  const [params, setParams] = useSearchParams();
+  const typeId = /^\d+$/.test(params.get('type') || '') ? params.get('type') : '';
+  const page = Math.max(1, Math.floor(Number(params.get('page'))) || 1);
+  const go = (t, p) => setParams({ ...(t ? { type: t } : {}), ...(p > 1 ? { page: String(p) } : {}) });
   const topRef = useRef(null);
   const types = useLoad('/public/mission-types', []);
   const { data, loading, error } = useLoad(
@@ -26,12 +31,11 @@ export default function Missions() {
   const count = loading ? '' : `${data.total ?? 0} ${activeType ? activeType.name : 'مهمة'}${typeId ? '' : ' مسجّلة'}`;
 
   function changeType(id) {
-    setTypeId(id);
-    setPage(1);
+    go(id, 1);
   }
 
   function changePage(p) {
-    setPage(p);
+    go(typeId, p);
     topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 

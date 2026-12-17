@@ -7,6 +7,7 @@ import useReveal from '../hooks/useReveal.js';
 import useCountUp from '../hooks/useCountUp.js';
 import { LOGO } from '../lib/brand.js';
 import * as C from '../data/institution.js';
+import useTitle from '../hooks/useTitle.js';
 
 const hasSetting = (v) => v !== undefined && v !== null && v !== '';
 const FIELD_ICONS = [Ambulance, LifeBuoy, Flame, Megaphone, Ambulance, Droplet, HeartPulse, ShieldCheck, Megaphone, Stethoscope];
@@ -53,16 +54,18 @@ function FieldCard({ title, text, Icon, i }) {
 }
 
 export default function About() {
+  useTitle('من نحن');
   const { settings } = useSettings();
   const team = useLoad('/public/team', []);
-  const missions = useLoad('/public/posts?category=mission&limit=60', []);
+  // One row is enough: the paged form also returns the total count.
+  const missions = useLoad('/public/posts?category=mission&page=1&limit=1', { items: [], total: 0 });
   const gallery = useLoad('/public/gallery', []);
   const introRef = useReveal();
 
   const identity = [settings.line1, settings.line2, settings.line3].filter(Boolean);
   const stats = [
-    [hasSetting(settings.stat_volunteers) ? settings.stat_volunteers : team.data.length, 'عضو في الفريق'],
-    [hasSetting(settings.stat_missions) ? settings.stat_missions : missions.data.length, 'مهمة موثّقة'],
+    [hasSetting(settings.stat_volunteers) ? settings.stat_volunteers : (team.loading ? null : team.data.length), 'عضو في الفريق'],
+    [hasSetting(settings.stat_missions) ? settings.stat_missions : (missions.loading ? null : missions.data.total), 'مهمة موثّقة'],
     [hasSetting(settings.stat_vehicles) ? settings.stat_vehicles : null, 'آلية'],
     [hasSetting(settings.stat_years) ? settings.stat_years : null, 'سنة في الخدمة'],
     [gallery.data.length || null, 'صورة في المعرض'],

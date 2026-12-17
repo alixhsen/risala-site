@@ -7,10 +7,10 @@ import { useDialog } from '../../../components/admin/Dialog.jsx';
 import { AdminHead } from '../../../components/admin/AdminPage.jsx';
 import { FilterBar, ChipFilter, EmptyPanel, IconButton } from '../../../components/admin/DataPage.jsx';
 import { StatusBadge, CustodyAlert, Modal, ItemPicker, itemSpec, openVoucher, useEqAccess } from '../../../components/admin/EquipmentParts.jsx';
-import { api, formatDate } from '../../../lib/api.js';
+import { api, formatDate, todayIso } from '../../../lib/api.js';
 import { isActiveMember, memberNo, CONDITION_LABELS } from '../../../lib/equipment.js';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayIso;
 const lineText = (c) => [c.type_name, c.size, c.serial_number && `رقم ${c.serial_number}`].filter(Boolean).join(' · ');
 
 export default function EquipmentCustody() {

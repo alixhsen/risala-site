@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import { LayoutDashboard, FileText, BarChart3, Siren, Image, Users, Package, ClipboardList, HandCoins, Stethoscope, Activity, MessagesSquare, Settings, UserCog, LogOut, ExternalLink, Menu, X, WandSparkles, UserRound, Ruler, Tags, Wrench, Wallet, Truck, Clock, Droplet, Gift, CalendarRange, FileSignature, HeartPulse, ShieldCheck, PackagePlus, Boxes, ScrollText, FileBarChart, UsersRound } from 'lucide-react';
 import { api, logout } from '../lib/api.js';
@@ -91,12 +91,23 @@ export default function AdminLayout() {
   }, [navigate]);
 
   useEffect(() => { setOpen(false); }, [location.pathname]);
+  useEffect(() => {
+    const t = TITLES[location.pathname] || (location.pathname.startsWith('/admin/posts/') ? 'تحرير منشور' : null);
+    document.title = t ? `${t} — لوحة التحكم` : 'لوحة التحكم';
+  }, [location.pathname]);
 
   if (!user) return <div className="admin-loading"><span className="loader" /> جارٍ التحميل…</div>;
   const isAdmin = user.role === 'admin';
   const permissions = Array.isArray(user.permissions) ? user.permissions : [];
   const canSee = ([, , , adminOnly, pageKey]) => isAdmin || (!adminOnly && (!pageKey
     || (Array.isArray(pageKey) ? pageKey.some((k) => permissions.includes(k)) : permissions.includes(pageKey))));
+  // The nav entry for this path (or its parent, e.g. /admin/posts/12 ->
+  // /admin/posts); an editor opening a page that wasn't granted sees a notice
+  // instead of a page whose every request is refused.
+  const entry = GROUPS.flatMap((g) => g.items)
+    .filter(([to]) => to !== '/admin' && (location.pathname === to || location.pathname.startsWith(`${to}/`)))
+    .sort((a, b) => b[0].length - a[0].length)[0];
+  const allowed = !entry || canSee(entry);
   const title = TITLES[location.pathname]
     || (location.pathname.startsWith('/admin/posts/') ? 'تحرير منشور'
       : location.pathname.startsWith('/admin/documents/') ? 'تعبئة نموذج'
@@ -139,8 +150,8 @@ export default function AdminLayout() {
             <small>{isAdmin ? 'مدير النظام' : 'محرّر'}</small>
           </span>
           <div className="admin-user-actions">
-            <a href="/" target="_blank" rel="noreferrer" title="عرض الموقع"><ExternalLink size={17} aria-hidden="true" /></a>
-            <button type="button" title="تسجيل الخروج" onClick={async () => { await logout(); navigate('/admin/login'); }}><LogOut size={17} aria-hidden="true" /></button>
+            <a href="/" target="_blank" rel="noreferrer" title="عرض الموقع" aria-label="عرض الموقع"><ExternalLink size={17} aria-hidden="true" /></a>
+            <button type="button" title="تسجيل الخروج" aria-label="تسجيل الخروج" onClick={async () => { await logout(); navigate('/admin/login'); }}><LogOut size={17} aria-hidden="true" /></button>
           </div>
         </div>
       </aside>
@@ -157,7 +168,16 @@ export default function AdminLayout() {
             <strong>{title}</strong>
           </nav>
         </div>
-        <Outlet context={{ user, isAdmin, permissions }} />
+        {allowed ? (
+          <Suspense fallback={<div className="admin-loading"><span className="loader" /> جارٍ التحميل…</div>}>
+            <Outlet context={{ user, isAdmin, permissions }} />
+          </Suspense>
+        ) : (
+          <div className="empty-panel" role="alert">
+            <h2>لا تملك صلاحية هذه الصفحة</h2>
+            <p>اطلب من مدير النظام منحك الوصول إليها، أو اختر صفحة من القائمة.</p>
+          </div>
+        )}
       </section>
 
       {open && <button type="button" className="admin-backdrop" aria-label="إغلاق القائمة" onClick={() => setOpen(false)} />}

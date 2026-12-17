@@ -9,9 +9,9 @@ import ParamedicPicker from '../../components/ParamedicPicker.jsx';
 import ImageInput from '../../components/ImageInput.jsx';
 import CoverGenerator from '../../components/CoverGenerator.jsx';
 import SocialPost from '../../components/SocialPost.jsx';
-import { api, formatDate, MONTHS_AR } from '../../lib/api.js';
+import { api, formatDate, MONTHS_AR, todayIso } from '../../lib/api.js';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayIso;
 const EMPTY = { service_type_id: '', title: '', cover_url: '', member_ids: [], quantity: 1, service_date: today(), notes: '' };
 
 export default function ServiceLogsAdmin() {
@@ -131,7 +131,7 @@ export default function ServiceLogsAdmin() {
                 </select>
               </label>
               <label className="field"><span>العدد</span>
-                <input type="number" min="1" required value={form.quantity} onChange={(e) => set({ quantity: Number(e.target.value) })} />
+                <input type="number" min="1" required value={form.quantity} onChange={(e) => set({ quantity: e.target.value === '' ? '' : Number(e.target.value) })} />
               </label>
             </div>
             <div className="field-row">

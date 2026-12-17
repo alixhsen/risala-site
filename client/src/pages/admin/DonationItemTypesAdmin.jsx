@@ -6,6 +6,7 @@ import ImageInput from '../../components/ImageInput.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
 import { StatTiles, FilterBar, ChipFilter, IconButton, EmptyPanel, Thumb } from '../../components/admin/DataPage.jsx';
 import { api, formatDate } from '../../lib/api.js';
+import { useAdmin } from '../../components/AdminLayout.jsx';
 
 const EMPTY = { name: '', image_url: '', quantity: 0, expiry_date: '', sort_order: 0, active: true };
 const EXPIRY_LABEL = { none: 'لا ينتهي', expired: 'منتهي الصلاحية', expiring: 'قريب الانتهاء', ok: 'صالح' };
@@ -22,6 +23,7 @@ function expiryStatus(dateStr) {
 // أطفال...) with a photo, quantity on hand and an optional expiry -
 // feeds the item select on the community-donations page.
 export default function DonationItemTypesAdmin() {
+  const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
   const { data, error, reload } = useLoad('/admin/donation-item-types', []);
   const [form, setForm] = useState(null);
@@ -99,7 +101,7 @@ export default function DonationItemTypesAdmin() {
                 <input required maxLength={100} value={form.name} onChange={(e) => set({ name: e.target.value })} />
               </label>
               <label className="field"><span>الكمية</span>
-                <input type="number" min="0" value={form.quantity} onChange={(e) => set({ quantity: Number(e.target.value) })} />
+                <input type="number" min="0" value={form.quantity} onChange={(e) => set({ quantity: e.target.value === '' ? '' : Number(e.target.value) })} />
               </label>
             </div>
             <div className="field-row">
@@ -108,7 +110,7 @@ export default function DonationItemTypesAdmin() {
                 <small className="field-help">اتركه فارغاً إن كانت المادة لا تنتهي.</small>
               </label>
               <label className="field"><span>الترتيب</span>
-                <input type="number" value={form.sort_order} onChange={(e) => set({ sort_order: Number(e.target.value) })} />
+                <input type="number" value={form.sort_order} onChange={(e) => set({ sort_order: e.target.value === '' ? '' : Number(e.target.value) })} />
               </label>
             </div>
             <ImageInput label="صورة الصنف" value={form.image_url || ''} onChange={(url) => set({ image_url: url })} />
@@ -158,7 +160,7 @@ export default function DonationItemTypesAdmin() {
                   <td>{t.active ? 'نعم' : 'لا'}</td>
                   <td className="row-actions-icons">
                     <IconButton icon={Pencil} label="تعديل الصنف" onClick={() => { setFormError(''); setForm({ ...t, active: !!t.active, expiry_date: t.expiry_date ? String(t.expiry_date).slice(0, 10) : '' }); }} />
-                    <IconButton icon={Trash2} label="حذف الصنف" tone="danger" onClick={() => remove(t)} />
+                    {isAdmin && <IconButton icon={Trash2} label="حذف الصنف" tone="danger" onClick={() => remove(t)} />}
                   </td>
                 </tr>
               ))}

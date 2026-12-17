@@ -5,8 +5,9 @@ import { useLoad } from '../../App.jsx';
 import ImageInput from '../../components/ImageInput.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
 import { StatTiles, FilterBar, ChipFilter, IconButton, EmptyPanel, Thumb } from '../../components/admin/DataPage.jsx';
-import { api, formatDate } from '../../lib/api.js';
+import { api, formatDate, todayIso } from '../../lib/api.js';
 import { toCsv, downloadCsv } from '../../lib/csv.js';
+import { useAdmin } from '../../components/AdminLayout.jsx';
 
 const ASSET_CONDITIONS = ['ممتاز', 'جيد', 'يحتاج صيانة', 'خارج الخدمة'];
 const EMPTY = {
@@ -18,6 +19,7 @@ const EMPTY = {
 // stretcher, field stretcher...) - separate from the warehouse assets page
 // since it's vehicle gear, not general medical stock.
 export default function AmbulanceAssetsAdmin() {
+  const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
   const { data, error, reload } = useLoad('/admin/ambulance-assets', []);
   const [form, setForm] = useState(null);
@@ -55,7 +57,7 @@ export default function AmbulanceAssetsAdmin() {
       { label: 'المصدر', value: 'source' },
       { label: 'ملاحظات', value: 'notes' },
     ];
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = todayIso();
     downloadCsv(`معدات-سيارة-الإسعاف-${stamp}`, toCsv(columns, rows));
   }
 
@@ -121,7 +123,7 @@ export default function AmbulanceAssetsAdmin() {
                 <input maxLength={60} placeholder="مثال: نقل وتثبيت المصابين" value={form.category || ''} onChange={(e) => set({ category: e.target.value })} />
               </label>
               <label className="field"><span>الكمية</span>
-                <input type="number" min="0" value={form.quantity} onChange={(e) => set({ quantity: Number(e.target.value) })} />
+                <input type="number" min="0" value={form.quantity} onChange={(e) => set({ quantity: e.target.value === '' ? '' : Number(e.target.value) })} />
               </label>
             </div>
             <div className="field-row">
@@ -199,7 +201,7 @@ export default function AmbulanceAssetsAdmin() {
                       ...it,
                       last_maintenance_date: it.last_maintenance_date ? String(it.last_maintenance_date).slice(0, 10) : '',
                     }); }} />
-                    <IconButton icon={Trash2} label="حذف المعدة" tone="danger" onClick={() => remove(it)} />
+                    {isAdmin && <IconButton icon={Trash2} label="حذف المعدة" tone="danger" onClick={() => remove(it)} />}
                   </td>
                 </tr>
               ))}

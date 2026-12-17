@@ -2,6 +2,7 @@
 // of several team photos under a dark shade. One table lists every mission
 // type and service type with its count, and a total closes the table.
 import { loadImage } from './cover.js';
+import { ltrText } from './bidi.js';
 
 const FONT = '"Cairo", "Segoe UI", Tahoma, sans-serif';
 const W = 1080;
@@ -189,7 +190,7 @@ export async function generateSocialReport({ settings, data, photoUrls = [] }) {
   cx.roundRect(60, barY, W - 120, 118, 28);
   cx.stroke();
   put('للطوارئ', W - 100, barY + 72, 30, 700, C.gold);
-  if (settings.phone) put(settings.phone, 100, barY + 76, 52, 900, '#ffffff', 'left');
+  if (settings.phone) put(ltrText(settings.phone), 100, barY + 76, 52, 900, '#ffffff', 'left');
 
   // ----- Footer -----
   put(orgName, W / 2, 1290, 30, 900, '#ffffff', 'center');

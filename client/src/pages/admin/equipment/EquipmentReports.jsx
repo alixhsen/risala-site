@@ -5,7 +5,7 @@ import { useDialog } from '../../../components/admin/Dialog.jsx';
 import { AdminHead } from '../../../components/admin/AdminPage.jsx';
 import { EmptyPanel } from '../../../components/admin/DataPage.jsx';
 import { MemberPicker } from '../../../components/admin/EquipmentParts.jsx';
-import { api, formatDate } from '../../../lib/api.js';
+import { api, formatDate, todayIso } from '../../../lib/api.js';
 import { MEMBER_STATUS, KIND_LABELS, CONDITION_LABELS, dayOf, memberNo } from '../../../lib/equipment.js';
 import { downloadXlsx } from '../../../lib/xlsx.js';
 
@@ -171,7 +171,7 @@ export default function EquipmentReports() {
   }
 
   const current = result && REPORTS[result.kind];
-  const fileName = () => `${current.title}-${new Date().toISOString().slice(0, 10)}`;
+  const fileName = () => `${current.title}-${todayIso()}`;
 
   async function exportPdf(mode) {
     setFileBusy(mode);

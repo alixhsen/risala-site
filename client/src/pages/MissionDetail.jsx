@@ -4,11 +4,14 @@ import { useLoad } from '../App.jsx';
 import { formatDate } from '../lib/api.js';
 import TypeBadge from '../components/TypeBadge.jsx';
 import DetailPage from '../components/DetailPage.jsx';
+import useTitle from '../hooks/useTitle.js';
 
 export default function MissionDetail() {
   const { id } = useParams();
   const { data: post, loading, error } = useLoad(`/public/posts/${encodeURIComponent(id)}`, null);
   const related = useLoad('/public/posts?category=mission&limit=4', []);
+  const missing = !loading && (error || !post || post.category !== 'mission');
+  useTitle(missing ? 'المهمة غير موجودة' : post?.title, { noindex: !!missing });
 
   if (loading) return <section className="wrap section"><p className="muted">جارٍ التحميل…</p></section>;
   if (error || !post || post.category !== 'mission') {

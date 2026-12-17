@@ -6,6 +6,8 @@
 // partner credited in the footer) sit as a pair of badges in the corner.
 import { loadImage } from './cover.js';
 import { LOGO, AMAL_LOGO } from './brand.js';
+import { todayIso } from './api.js';
+import { ltrText } from './bidi.js';
 
 const FONT = '"Cairo", "Segoe UI", Tahoma, sans-serif';
 const W = 1080;
@@ -185,7 +187,7 @@ export async function generateBloodDonationsSocial({ settings, rows }) {
     cx.roundRect(60, barY, W - 120, 118, 28);
     cx.stroke();
     put('للتبرّع اتصل', W - 100, barY + 72, 30, 700, C.gold);
-    put(callNumber, 100, barY + 76, 52, 900, '#ffffff', 'left');
+    put(ltrText(callNumber), 100, barY + 76, 52, 900, '#ffffff', 'left');
   }
 
   // ----- Footer -----
@@ -195,7 +197,7 @@ export async function generateBloodDonationsSocial({ settings, rows }) {
   const blob = await new Promise((resolve) => cv.toBlob(resolve, 'image/png'));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `تقرير-التبرع-بالدم-${new Date().toISOString().slice(0, 10)}.png`;
+  a.download = `تقرير-التبرع-بالدم-${todayIso()}.png`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

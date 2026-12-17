@@ -13,7 +13,7 @@ const LONG_FIELDS = new Set([
 
 export default function DocumentFill() {
   const { templateId } = useParams();
-  const { data: templates, error: loadError } = useLoad('/admin/document-templates', []);
+  const { data: templates, error: loadError, loading } = useLoad('/admin/document-templates', []);
   const template = templates.find((t) => t.id === templateId);
   const [values, setValues] = useState({});
   const [busy, setBusy] = useState(false);
@@ -51,7 +51,8 @@ export default function DocumentFill() {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      // Some browsers start the download after click() returns.
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -60,7 +61,7 @@ export default function DocumentFill() {
   }
 
   if (loadError) return <p className="error">{loadError}</p>;
-  if (!templates.length) return <div className="admin-loading"><span className="loader" /> جارٍ التحميل…</div>;
+  if (loading) return <div className="admin-loading"><span className="loader" /> جارٍ التحميل…</div>;
   if (!template) return <p className="error">هذا النموذج غير موجود.</p>;
 
   return (

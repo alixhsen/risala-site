@@ -5,17 +5,17 @@ import { useLoad } from '../../App.jsx';
 import { useAdmin } from '../../components/AdminLayout.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
 import { StatTiles, FilterBar, IconButton, EmptyPanel } from '../../components/admin/DataPage.jsx';
-import { api, formatDate, MONTHS_AR } from '../../lib/api.js';
+import { api, formatDate, MONTHS_AR, todayIso } from '../../lib/api.js';
 import { toCsv, downloadCsv } from '../../lib/csv.js';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayIso;
 const EMPTY = { item_id: '', quantity: 1, purpose: '', used_at: today() };
 
 export default function UsageAdmin() {
   const { confirm, notify } = useDialog();
   const { isAdmin } = useAdmin();
   const items = useLoad('/admin/inventory-items', []);
-  const { data, error, reload } = useLoad('/admin/inventory-usage', []);
+  const { data, error, loading, reload } = useLoad('/admin/inventory-usage', []);
   const [form, setForm] = useState(EMPTY);
   const [state, setState] = useState({ busy: false, error: '' });
   const [search, setSearch] = useState('');
@@ -50,7 +50,7 @@ export default function UsageAdmin() {
       { label: 'استُخدمت من أجل', value: 'purpose' },
       { label: 'المسجِّل', value: 'used_by_name' },
     ];
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = todayIso();
     downloadCsv(`سجل-استخدام-المخزون-${stamp}`, toCsv(columns, rows));
   }
 
@@ -103,7 +103,7 @@ export default function UsageAdmin() {
               <ProductPicker items={items.data} value={form.item_id} onChange={(id) => set({ item_id: id })} />
             </div>
             <label className="field"><span>الكمية المستخدَمة</span>
-              <input type="number" min="1" max={selected?.quantity || undefined} required value={form.quantity} onChange={(e) => set({ quantity: Number(e.target.value) })} />
+              <input type="number" min="1" max={selected?.quantity || undefined} required value={form.quantity} onChange={(e) => set({ quantity: e.target.value === '' ? '' : Number(e.target.value) })} />
             </label>
             <label className="field"><span>التاريخ</span>
               <input type="date" value={form.used_at} onChange={(e) => set({ used_at: e.target.value })} />
@@ -132,7 +132,7 @@ export default function UsageAdmin() {
         </label>
       </FilterBar>
 
-      {data.length === 0 && <EmptyPanel icon={Activity} title="لا سجلّات استخدام بعد" text="سجّل أول استخدام من النموذج أعلاه." />}
+      {!error && !loading && data.length === 0 && <EmptyPanel icon={Activity} title="لا سجلّات استخدام بعد" text="سجّل أول استخدام من النموذج أعلاه." />}
       {data.length > 0 && rows.length === 0 && <EmptyPanel title="لا نتائج مطابقة" text="جرّب تغيير البحث أو المادة." />}
 
       {rows.length > 0 && (

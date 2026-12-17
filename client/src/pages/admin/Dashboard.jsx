@@ -10,7 +10,11 @@ import { MONTHS_AR } from '../../lib/api.js';
 const SHORT_MONTHS = ['ينا', 'فبر', 'مار', 'أبر', 'ماي', 'يون', 'يول', 'أغس', 'سبت', 'أكت', 'نوف', 'ديس'];
 
 export default function Dashboard() {
-  const { user, isAdmin } = useAdmin();
+  const { user, isAdmin, permissions } = useAdmin();
+  const can = (...keys) => isAdmin || keys.some((k) => permissions.includes(k));
+  // The year charts come from the report endpoints, so only users who can
+  // open a report page see them.
+  const canYear = can('reports', 'yearly-report');
   const stats = useLoad('/admin/stats', {});
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -18,6 +22,7 @@ export default function Dashboard() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (!canYear) return undefined;
     let alive = true;
     setSeries(null);
     setError('');
@@ -25,7 +30,7 @@ export default function Dashboard() {
       .then((d) => alive && setSeries(d))
       .catch((e) => alive && setError(e.message));
     return () => { alive = false; };
-  }, [year]);
+  }, [year, canYear]);
 
   const yearOptions = [0, 1, 2, 3, 4].map((i) => now.getFullYear() - i);
   const focusIndex = year === now.getFullYear() ? now.getMonth() : 11;
@@ -75,11 +80,17 @@ export default function Dashboard() {
   ] : null;
 
   const alerts = [
-    { label: 'منشورات بانتظار الموافقة', value: stats.data.pending, to: '/admin/posts', Icon: FileText },
-    { label: 'رسائل غير مقروءة', value: stats.data.unread, to: '/admin/messages', Icon: Mail },
-    { label: 'مواد قاربت الانتهاء', value: stats.data.expiringSoon, to: '/admin/inventory', Icon: Package },
-    { label: 'عهد لم تُعَد بعد', value: stats.data.itemsOnLoan, to: '/admin/loaned-items', Icon: HandCoins },
-  ];
+    { label: 'منشورات بانتظار الموافقة', value: stats.data.pending, to: '/admin/posts', Icon: FileText, key: 'posts' },
+    { label: 'رسائل غير مقروءة', value: stats.data.unread, to: '/admin/messages', Icon: Mail, key: 'messages' },
+    { label: 'مواد قاربت الانتهاء', value: stats.data.expiringSoon, to: '/admin/inventory', Icon: Package, key: 'inventory' },
+    { label: 'عهد لم تُعَد بعد', value: stats.data.itemsOnLoan, to: '/admin/loaned-items', Icon: HandCoins, key: 'loaned-items' },
+  ].filter((a) => can(a.key));
+  const quick = [
+    ['/admin/posts/new?category=mission', 'مهمة جديدة', Siren, 'posts'],
+    ['/admin/posts/new?category=activity', 'نشاط جديد', Activity, 'posts'],
+    ['/admin/posts/new?category=news', 'خبر جديد', Newspaper, 'posts'],
+    ['/admin/generator', 'مولّد الصور', WandSparkles, 'generator'],
+  ].filter((q) => can(q[3]));
 
   return (
     <>
@@ -91,17 +102,21 @@ export default function Dashboard() {
             <Clock size={14} aria-hidden="true" /> {MONTHS_AR[now.getMonth()]} {now.getFullYear()} · {isAdmin ? 'مدير النظام' : 'محرّر'}
           </p>
         </div>
-        <label className="dash-year">
+        {canYear && <label className="dash-year">
           <span>السنة</span>
           <select value={year} onChange={(e) => setYear(Number(e.target.value))}>
             {yearOptions.map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
-        </label>
+        </label>}
       </header>
+
+      {!canYear && alerts.length === 0 && quick.length === 0 && (
+        <p className="muted">اختر صفحة من القائمة الجانبية للبدء.</p>
+      )}
 
       {error && <p className="error">{error}</p>}
 
-      <div className="kpi-grid">
+      {canYear && <div className="kpi-grid">
         {(kpis || Array.from({ length: 6 })).map((k, i) => (
           <article key={i} className={`kpi kpi-${k?.tone || 'brand'}`}>
             {k ? (
@@ -114,8 +129,9 @@ export default function Dashboard() {
             ) : <span className="kpi-loading" />}
           </article>
         ))}
-      </div>
+      </div>}
 
+      {canYear && <>
       <div className="dash-grid dash-grid-main">
         <section className="panel panel-wide">
           <header className="panel-head">
@@ -164,9 +180,10 @@ export default function Dashboard() {
           {view ? <HBars rows={view.top} empty="لا مشاركات مسجّلة بعد." /> : <div className="chart-loading" />}
         </section>
       </div>
+      </>}
 
       <div className="dash-grid dash-grid-3">
-        <section className="panel">
+        {alerts.length > 0 && <section className="panel">
           <header className="panel-head"><div><h2>يحتاج متابعة</h2><p>عناصر تنتظر إجراءً</p></div></header>
           <ul className="alert-list">
             {alerts.map(({ label, value, to, Icon }) => (
@@ -179,19 +196,16 @@ export default function Dashboard() {
               </li>
             ))}
           </ul>
-        </section>
+        </section>}
 
-        <section className="panel">
+        {quick.length > 0 && <section className="panel">
           <header className="panel-head"><div><h2>إجراءات سريعة</h2><p>إنشاء محتوى جديد</p></div></header>
           <div className="quick-actions">
-            <Link to="/admin/posts/new?category=mission"><Siren size={18} aria-hidden="true" /> مهمة جديدة</Link>
-            <Link to="/admin/posts/new?category=activity"><Activity size={18} aria-hidden="true" /> نشاط جديد</Link>
-            <Link to="/admin/posts/new?category=news"><Newspaper size={18} aria-hidden="true" /> خبر جديد</Link>
-            <Link to="/admin/generator"><WandSparkles size={18} aria-hidden="true" /> مولّد الصور</Link>
+            {quick.map(([to, label, Icon]) => <Link key={to} to={to}><Icon size={18} aria-hidden="true" /> {label}</Link>)}
           </div>
-        </section>
+        </section>}
 
-        <section className="panel">
+        {canYear && <section className="panel">
           <header className="panel-head">
             <div>
               <h2>الشهر المختار</h2>
@@ -210,7 +224,7 @@ export default function Dashboard() {
           <Link className="btn primary block" to={`/admin/reports?year=${year}&month=${focusIndex + 1}`}>
             <FileText size={16} aria-hidden="true" /> تقرير الشهر وتحميل PDF
           </Link>
-        </section>
+        </section>}
       </div>
     </>
   );

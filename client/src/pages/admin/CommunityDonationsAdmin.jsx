@@ -4,14 +4,16 @@ import { Pencil, Trash2, Plus, Gift, Check, X, FileSpreadsheet, EyeOff } from 'l
 import { useLoad } from '../../App.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
 import { StatTiles, FilterBar, EmptyPanel, IconButton } from '../../components/admin/DataPage.jsx';
-import { api, formatDate } from '../../lib/api.js';
+import { api, formatDate, todayIso } from '../../lib/api.js';
 import { toCsv, downloadCsv } from '../../lib/csv.js';
+import { useAdmin } from '../../components/AdminLayout.jsx';
 
-const EMPTY = { item_type_id: '', item_detail: '', quantity: 1, team_member_id: '', recipient_name: '', donation_date: new Date().toISOString().slice(0, 10), notes: '' };
+const EMPTY = () => ({ item_type_id: '', item_detail: '', quantity: 1, team_member_id: '', recipient_name: '', donation_date: todayIso(), notes: '' });
 
 // In-kind aid handed out to the community (medicine, baby diapers, infant
 // formula...). Item types are a managed list (see "أصناف الخدمات العينية").
 export default function CommunityDonationsAdmin() {
+  const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
   const types = useLoad('/admin/donation-item-types', []);
   const team = useLoad('/admin/team', []);
@@ -57,7 +59,7 @@ export default function CommunityDonationsAdmin() {
       { label: 'المستفيد', value: 'recipient_name' },
       { label: 'ملاحظات', value: 'notes' },
     ];
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = todayIso();
     downloadCsv(`خدمات-عينية-${stamp}`, toCsv(columns, rows));
   }
 
@@ -94,7 +96,7 @@ export default function CommunityDonationsAdmin() {
             <button type="button" className="btn" onClick={exportRows} disabled={rows.length === 0} title="تصدير التبرعات المعروضة في القائمة">
               <FileSpreadsheet size={16} aria-hidden="true" /> تصدير CSV
             </button>
-            <button type="button" className="btn primary" onClick={() => { setFormError(''); setForm(EMPTY); }}><Plus size={16} aria-hidden="true" /> تبرّع جديد</button>
+            <button type="button" className="btn primary" onClick={() => { setFormError(''); setForm(EMPTY()); }}><Plus size={16} aria-hidden="true" /> تبرّع جديد</button>
           </>
         )}
       />
@@ -125,7 +127,7 @@ export default function CommunityDonationsAdmin() {
                 </small>
               </label>
               <label className="field"><span>الكمية</span>
-                <input required type="number" min="1" value={form.quantity} onChange={(e) => set({ quantity: Number(e.target.value) })} />
+                <input required type="number" min="1" value={form.quantity} onChange={(e) => set({ quantity: e.target.value === '' ? '' : Number(e.target.value) })} />
                 <small className="field-help">تُخصم تلقائياً من مخزون الصنف عند الحفظ.</small>
               </label>
             </div>
@@ -189,7 +191,7 @@ export default function CommunityDonationsAdmin() {
                   <td className="cell-wrap">{d.notes || '—'}</td>
                   <td className="row-actions-icons">
                     <IconButton icon={Pencil} label="تعديل التبرّع" onClick={() => { setFormError(''); setForm({ ...d, donation_date: d.donation_date ? String(d.donation_date).slice(0, 10) : '', item_type_id: d.item_type_id, quantity: d.quantity, team_member_id: d.team_member_id || '' }); }} />
-                    <IconButton icon={Trash2} label="حذف التبرّع" tone="danger" onClick={() => remove(d)} />
+                    {isAdmin && <IconButton icon={Trash2} label="حذف التبرّع" tone="danger" onClick={() => remove(d)} />}
                   </td>
                 </tr>
               ))}

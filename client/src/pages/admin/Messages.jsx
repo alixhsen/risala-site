@@ -6,6 +6,7 @@ import { AdminHead } from '../../components/admin/AdminPage.jsx';
 import { StatTiles, FilterBar, ChipFilter, IconButton, EmptyPanel } from '../../components/admin/DataPage.jsx';
 import { api, formatDate } from '../../lib/api.js';
 import { waLink } from '../../lib/links.js';
+import { useAdmin } from '../../components/AdminLayout.jsx';
 
 const KIND = {
   contact: { label: 'رسالة تواصل', icon: MessageSquare, tone: 'brand' },
@@ -14,6 +15,7 @@ const KIND = {
 const kindOf = (m) => (m.kind === 'volunteer' ? 'volunteer' : 'contact');
 
 export default function Messages() {
+  const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
   const { data, error, reload } = useLoad('/admin/messages', []);
   const [status, setStatus] = useState('all'); // all | unread | read
@@ -121,7 +123,7 @@ export default function Messages() {
                       disabled={busyId === m.id}
                       tone={m.is_read ? 'default' : 'brand'}
                     />
-                    <IconButton icon={Trash2} label="حذف الرسالة" onClick={() => remove(m)} tone="danger" />
+                    {isAdmin && <IconButton icon={Trash2} label="حذف الرسالة" onClick={() => remove(m)} tone="danger" />}
                   </div>
                 </div>
               </article>

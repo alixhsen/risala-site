@@ -11,8 +11,8 @@ const PAGE_GROUPS = [
   ['المحتوى', [
     ['posts', 'المنشورات'],
     ['generator', 'مولّد الصور'],
-    ['gallery', 'معرض الصور'],
-    ['team', 'الفريق'],
+    ['gallery', 'معرض الصور (عرض فقط)'],
+    ['team', 'الفريق (عرض فقط)'],
     ['messages', 'الرسائل'],
   ]],
   ['الميدان', [
@@ -52,6 +52,8 @@ const PAGE_GROUPS = [
     ['donation-item-types', 'أصناف الخدمات العينية'],
   ]],
 ];
+// Editors can add and edit on the pages they are given; deleting, publishing,
+// and changing the team, gallery, settings and users are for admins only.
 const PAGE_LABELS = Object.fromEntries(PAGE_GROUPS.flatMap(([, pages]) => pages));
 
 const EMPTY = { username: '', display_name: '', password: '', role: 'editor', permissions: [] };
@@ -92,15 +94,20 @@ export default function Users() {
   const [perm, setPerm] = useState(null); // { id, username, role, permissions } while the permissions form is open
   const [permBusy, setPermBusy] = useState(false);
 
+  const [creating, setCreating] = useState(false);
   async function create(e) {
     e.preventDefault();
+    if (creating) return;
     setFormError('');
+    setCreating(true);
     try {
       await api('/admin/users', { method: 'POST', body: form });
       setForm(EMPTY);
       reload();
     } catch (err) {
       setFormError(err.message);
+    } finally {
+      setCreating(false);
     }
   }
 
@@ -152,7 +159,7 @@ export default function Users() {
   return (
     <>
       <h1>المستخدمون</h1>
-      <p className="hint">المدير يتحكم بكل شيء. المحرّر يحضّر المنشورات فقط، ولا تُنشر إلا بموافقة المدير.</p>
+      <p className="hint">المدير يتحكم بكل شيء. المحرّر يعمل في الصفحات المسموحة له فقط: يضيف ويعدّل، ويرسل المنشورات للمراجعة، أمّا النشر والحذف وتعديل الفريق والمعرض والإعدادات والمستخدمين فللمدير.</p>
       {error && <p className="error">{error}</p>}
 
       {pw && (
@@ -187,13 +194,13 @@ export default function Users() {
               <option value="admin">مدير</option>
             </select>
           </label>
-          <label className="field"><span>الصفحات المسموح الوصول إليها</span>
+          <div className="field" role="group" aria-label="الصفحات المسموح الوصول إليها"><span>الصفحات المسموح الوصول إليها</span>
             <PermissionPicker
               role={perm.role}
               permissions={perm.permissions}
               onToggle={(key) => setPerm({ ...perm, permissions: togglePermission(perm.permissions, key) })}
             />
-          </label>
+          </div>
           <div className="actions">
             <button className="btn primary" disabled={permBusy}>{permBusy ? 'جارٍ الحفظ…' : 'حفظ الصلاحيات'}</button>
             <button type="button" className="btn" onClick={() => setPerm(null)} disabled={permBusy}>إلغاء</button>
@@ -252,15 +259,15 @@ export default function Users() {
             </select>
           </label>
         </div>
-        <label className="field"><span>الصفحات المسموح الوصول إليها</span>
+        <div className="field" role="group" aria-label="الصفحات المسموح الوصول إليها"><span>الصفحات المسموح الوصول إليها</span>
           <PermissionPicker
             role={form.role}
             permissions={form.permissions}
             onToggle={(key) => setForm({ ...form, permissions: togglePermission(form.permissions, key) })}
           />
-        </label>
+        </div>
         {formError && <p className="error">{formError}</p>}
-        <button className="btn primary">إضافة</button>
+        <button className="btn primary" disabled={creating}>{creating ? 'جارٍ الإضافة…' : 'إضافة'}</button>
       </form>
     </>
   );

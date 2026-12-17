@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp, Download, Siren, Stethoscope, Users, Activity, 
 import { toCsv, downloadCsv } from '../../lib/csv.js';
 import { generateSocialReport } from '../../lib/socialReport.js';
 import { useSettings } from '../../App.jsx';
-import { api, MONTHS_AR, formatDate } from '../../lib/api.js';
+import { api, MONTHS_AR, formatDate, urlInt } from '../../lib/api.js';
 import { loadMonth } from '../../lib/monthly.js';
 import { generateMonthlyPdf } from '../../lib/monthlyPdf.js';
 import { Donut, HBars, colorAt } from '../../components/charts.jsx';
@@ -15,8 +15,8 @@ const YEARS = Array.from({ length: 5 }, (_, i) => now.getFullYear() - i);
 export default function Reports() {
   const { settings } = useSettings();
   const [params, setParams] = useSearchParams();
-  const [year, setYear] = useState(Number(params.get('year')) || now.getFullYear());
-  const [month, setMonth] = useState(Number(params.get('month')) || now.getMonth() + 1);
+  const [year, setYear] = useState(urlInt(params.get('year'), 2000, now.getFullYear() + 1, now.getFullYear()));
+  const [month, setMonth] = useState(urlInt(params.get('month'), 1, 12, now.getMonth() + 1));
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState(null);

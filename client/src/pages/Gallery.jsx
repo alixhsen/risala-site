@@ -4,8 +4,10 @@ import { useLoad } from '../App.jsx';
 import GalleryTile from '../components/GalleryTile.jsx';
 import Lightbox from '../components/Lightbox.jsx';
 import PageHeader from '../components/PageHeader.jsx';
+import useTitle from '../hooks/useTitle.js';
 
 export default function Gallery() {
+  useTitle('معرض الصور');
   const { data, loading, error } = useLoad('/public/gallery', []);
   const [album, setAlbum] = useState('');
   const [viewer, setViewer] = useState(null);

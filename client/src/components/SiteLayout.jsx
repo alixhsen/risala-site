@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { Menu, Phone, X, ArrowLeft, MessageCircle, HeartHandshake } from 'lucide-react';
 import { FaFacebookF, FaInstagram, FaWhatsapp } from 'react-icons/fa';
 import { useSettings } from '../App.jsx';
 import { waLink } from '../lib/links.js';
 import { LOGO } from '../lib/brand.js';
+import useTitle from '../hooks/useTitle.js';
 
 // The logo also leads home, and the volunteer button leads to contact, but an
 // explicit link makes "back to the home page" obvious in the menu itself.
@@ -37,10 +38,15 @@ export default function SiteLayout({ notFound }) {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
   const location = useLocation();
+  const navType = useNavigationType();
   const identity = [settings.line2, settings.line3].filter(Boolean).join(' — ');
 
   // Close the mobile drawer on navigation, and on Escape.
-  useEffect(() => { setOpen(false); window.scrollTo({ top: 0, behavior: 'instant' }); }, [location.pathname]);
+  // Back/Forward (POP) keeps the browser's own scroll position.
+  useEffect(() => {
+    setOpen(false);
+    if (navType !== 'POP') window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
@@ -50,6 +56,7 @@ export default function SiteLayout({ notFound }) {
 
   return (
     <div className="site">
+      <a className="skip-link" href="#main">تخطَّ إلى المحتوى</a>
       <div className="utility-bar">
         <div className="wrap utility-bar-inner">
           <span className="utility-message"><span className="live-dot" aria-hidden="true" /> في خدمتكم، عند كل نداء</span>
@@ -102,19 +109,8 @@ export default function SiteLayout({ notFound }) {
 
       {open && <button type="button" className="nav-backdrop" aria-label="إغلاق القائمة" onClick={() => setOpen(false)} />}
 
-      <main>
-        {notFound
-          ? (
-            <section className="wrap section">
-              <div className="empty-state">
-                <strong>404</strong>
-                <h1>الصفحة غير موجودة</h1>
-                <p>ربما تغيّر الرابط، أو أن الصفحة لم تعد متاحة.</p>
-                <Link className="btn primary" to="/">العودة إلى الرئيسية</Link>
-              </div>
-            </section>
-          )
-          : <Outlet />}
+      <main id="main" tabIndex={-1}>
+        {notFound ? <NotFound /> : <Outlet />}
       </main>
 
       <footer className="site-footer">
@@ -164,5 +160,19 @@ export default function SiteLayout({ notFound }) {
         </div>
       </footer>
     </div>
+  );
+}
+
+function NotFound() {
+  useTitle('الصفحة غير موجودة', { noindex: true });
+  return (
+    <section className="wrap section">
+      <div className="empty-state">
+        <strong>404</strong>
+        <h1>الصفحة غير موجودة</h1>
+        <p>ربما تغيّر الرابط، أو أن الصفحة لم تعد متاحة.</p>
+        <Link className="btn primary" to="/">العودة إلى الرئيسية</Link>
+      </div>
+    </section>
   );
 }

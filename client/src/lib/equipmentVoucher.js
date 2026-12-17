@@ -4,6 +4,7 @@
 import { loadImage } from './cover.js';
 import { formatDate } from './api.js';
 import { memberNo } from './equipment.js';
+import { ltrText } from './bidi.js';
 
 const FONT = '"Cairo", "Segoe UI", Tahoma, sans-serif';
 const W = 1000;
@@ -14,14 +15,17 @@ const C = { green: '#0b2415', gold: '#c5a059', ink: '#0f172a', ink2: '#475569', 
 export const PLEDGE = 'أتعهّد أنا الموقّع أدناه بالمحافظة على الأغراض المبيّنة أعلاه وصيانتها واستعمالها في خدمة الفرقة حصراً، وبإعادتها كاملة وبحالة سليمة عند طلب الإدارة، وعند توقفي عن الخدمة أو انسحابي أو فصلي من الفرقة. وأتحمّل مسؤولية أي تلف أو فقدان ناتج عن إهمالي.';
 
 function wrapText(ctx, text, maxW) {
-  const words = String(text || '').split(/\s+/).filter(Boolean);
+  // Line breaks the user typed are kept; words are kept whole.
   const out = [];
-  let line = '';
-  for (const w of words) {
-    const test = line ? `${line} ${w}` : w;
-    if (ctx.measureText(test).width > maxW && line) { out.push(line); line = w; } else line = test;
+  for (const para of String(text || '').split(/\n+/)) {
+    const words = para.split(/\s+/).filter(Boolean);
+    let line = '';
+    for (const w of words) {
+      const test = line ? `${line} ${w}` : w;
+      if (ctx.measureText(test).width > maxW && line) { out.push(line); line = w; } else line = test;
+    }
+    if (line) out.push(line);
   }
-  if (line) out.push(line);
   return out;
 }
 
@@ -196,7 +200,7 @@ export async function buildVoucherPdf({ settings, issue, items }) {
     cx.fillStyle = C.line;
     cx.fillRect(M, H - 86, W - M * 2, 2);
     put(orgName, W - M, H - 50, 16, 700, C.ink3);
-    put([settings.phone, formNo].filter(Boolean).join(' · '), M, H - 50, 16, 700, C.ink3, 'left');
+    put([settings.phone, formNo].filter(Boolean).map(ltrText).join(' · '), M, H - 50, 16, 700, C.ink3, 'left');
   });
 
   const { jsPDF } = await import('jspdf');

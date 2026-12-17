@@ -4,17 +4,19 @@ import { Pencil, Trash2, Plus, Droplet, Check, X, FileSpreadsheet, Download, Sha
 import { useLoad, useSettings } from '../../App.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
 import { StatTiles, FilterBar, EmptyPanel, IconButton } from '../../components/admin/DataPage.jsx';
-import { api, formatDate } from '../../lib/api.js';
+import { api, formatDate, todayIso } from '../../lib/api.js';
 import { toCsv, downloadCsv } from '../../lib/csv.js';
 import { generateBloodDonationsPdf } from '../../lib/bloodDonationsPdf.js';
 import { generateBloodDonationsSocial } from '../../lib/bloodDonationsSocial.js';
+import { useAdmin } from '../../components/AdminLayout.jsx';
 
 const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
-const EMPTY = { donor_name: '', donation_date: new Date().toISOString().slice(0, 10), blood_type: '', hospital: '', recipient_name: '', notes: '' };
+const EMPTY = () => ({ donor_name: '', donation_date: todayIso(), blood_type: '', hospital: '', recipient_name: '', notes: '' });
 
 // Blood donations the association coordinates between a donor and a
 // recipient/hospital.
 export default function BloodDonationsAdmin() {
+  const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
   const { settings } = useSettings();
   const { data, error, reload } = useLoad('/admin/blood-donations', []);
@@ -52,7 +54,7 @@ export default function BloodDonationsAdmin() {
       { label: 'اسم المستفيد', value: 'recipient_name' },
       { label: 'ملاحظات', value: 'notes' },
     ];
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = todayIso();
     downloadCsv(`التبرع-بالدم-${stamp}`, toCsv(columns, rows));
   }
 
@@ -119,7 +121,7 @@ export default function BloodDonationsAdmin() {
             <button type="button" className="btn outline" onClick={downloadReportImage} disabled={reportBusy !== ''} title="تقرير إحصائي كصورة للمشاركة">
               <Share2 size={16} aria-hidden="true" /> {reportBusy === 'image' ? 'جارٍ الإنشاء…' : 'صورة للمشاركة'}
             </button>
-            <button type="button" className="btn primary" onClick={() => { setFormError(''); setForm(EMPTY); }}><Plus size={16} aria-hidden="true" /> تبرّع جديد</button>
+            <button type="button" className="btn primary" onClick={() => { setFormError(''); setForm(EMPTY()); }}><Plus size={16} aria-hidden="true" /> تبرّع جديد</button>
           </>
         )}
       />
@@ -189,7 +191,7 @@ export default function BloodDonationsAdmin() {
                   <td className="cell-wrap">{d.notes || '—'}</td>
                   <td className="row-actions-icons">
                     <IconButton icon={Pencil} label="تعديل التبرّع" onClick={() => { setFormError(''); setForm({ ...d, donation_date: d.donation_date ? String(d.donation_date).slice(0, 10) : '' }); }} />
-                    <IconButton icon={Trash2} label="حذف التبرّع" tone="danger" onClick={() => remove(d)} />
+                    {isAdmin && <IconButton icon={Trash2} label="حذف التبرّع" tone="danger" onClick={() => remove(d)} />}
                   </td>
                 </tr>
               ))}

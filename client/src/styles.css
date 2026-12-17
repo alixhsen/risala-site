@@ -1557,6 +1557,9 @@ main { min-height: 60vh; }
 .gen-design-swatch { width: 100%; height: 34px; border-radius: 9px; background: linear-gradient(135deg, var(--a) 0 58%, var(--b) 58% 100%); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
 .gen-design:hover { border-color: var(--line-strong); }
 .gen-design.on { background: var(--brand-tint); border-color: var(--brand-strong); box-shadow: 0 0 0 3px rgba(26, 81, 48, .12); }
+.gen-accent { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; font-weight: 800; color: var(--ink-2); }
+.gen-accent input[type="color"] { width: 46px; height: 34px; padding: 2px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; }
+.gen-accent small { flex-basis: 100%; font-weight: 600; color: var(--ink-3); }
 .social-design { display: grid; gap: 8px; }
 .social-design > p { margin: 0; font-size: 14px; font-weight: 800; color: var(--ink-2); }
 

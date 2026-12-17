@@ -73,6 +73,7 @@ export default function PostEditor() {
   // date are always ready even where there's no mission type to pull from.
   const initialInfo = {
     typeLabel: isMission ? (missionType?.name || '') : (CATEGORIES[post.category] || ''),
+    typeColor: isMission ? (missionType?.color || '') : '',
     dateLabel: formatDate(post.event_date),
     names: isMission ? team.data.filter((m) => post.paramedic_ids.includes(m.id)).map((m) => m.name) : [],
     body: post.body,
@@ -171,6 +172,7 @@ export default function PostEditor() {
               coverUrl={post.cover_url}
               dateLabel={initialInfo.dateLabel}
               typeLabel={initialInfo.typeLabel}
+              typeColor={initialInfo.typeColor}
               summary={post.summary}
               body={post.body}
               names={initialInfo.names}

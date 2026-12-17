@@ -193,7 +193,7 @@ function chips(ctx, names, right, top, maxW, s, st) {
     rr(ctx, cur - bw, y, bw, h, h / 2);
     ctx.fillStyle = st.accent;
     ctx.fill();
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = onAccent(st.accent);
     ltr(ctx, `+${left}`, cur - bw / 2, y + h * 0.67, 'center');
   }
   return top + (row + 1) * (h + gy) - gy;
@@ -237,17 +237,31 @@ function nameColumns(ctx, names, right, top, maxW, cols, s, st) {
 // "٥ تشرين الأول ٢٠٢٦" -> { day: '٥', rest: 'تشرين الأول ٢٠٢٦' }
 function dateParts(label) {
   const t = String(label || '').trim().split(/\s+/).filter(Boolean);
-  if (t.length > 1 && /^[0-9٠-٩]{1,2}$/.test(t[0])) return { day: t[0], rest: t.slice(1).join(' ') };
+  if (t.length > 1 && /^[0-9]{1,2}$/.test(t[0])) return { day: t[0], rest: t.slice(1).join(' ') };
   return { day: '', rest: t.join(' ') };
 }
 const contact = (o) => [o.phone, o.instagramHandle].filter(Boolean);
+
+// Dates are shown with English digits (٥ -> 5).
+const latinDigits = (v) => String(v || '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
+// Big day number, always two digits: "5" -> "05".
+const bigDay = (day) => (/^\d$/.test(day) ? `0${day}` : day);
+
+// The mission type's colour (from Mission Types), or the brand red. Very
+// light colours get dark text on top of them.
+const typeAccent = (o) => (/^#[0-9a-f]{6}$/i.test(o.typeColor || '') ? o.typeColor : C.red);
+function onAccent(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.7 ? C.ink : '#fff';
+}
 
 /* =================================================================== */
 /* 1. Editorial - magazine cover: photo, diagonal dark panel, red edge   */
 /* =================================================================== */
 
 function editorialCover(ctx, W, H, o) {
-  const s = unit(W, H), wide = isWide(W, H);
+  const s = unit(W, H), wide = isWide(W, H), accent = typeAccent(o);
   ctx.direction = 'rtl';
   ctx.fillStyle = C.ink;
   ctx.fillRect(0, 0, W, H);
@@ -258,7 +272,7 @@ function editorialCover(ctx, W, H, o) {
     photoIn(ctx, o, 0, 0, px + 80 * s, H);
     ctx.fillStyle = C.ink;
     ctx.beginPath(); ctx.moveTo(px + 80 * s, 0); ctx.lineTo(W, 0); ctx.lineTo(W, H); ctx.lineTo(px - 40 * s, H); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = C.red; ctx.lineWidth = 10 * s;
+    ctx.strokeStyle = accent; ctx.lineWidth = 10 * s;
     ctx.beginPath(); ctx.moveTo(px + 80 * s, 0); ctx.lineTo(px - 40 * s, H); ctx.stroke();
     box = { r: W - 64 * s, l: px + 120 * s, top: 190 * s, bottom: H - footH };
   } else {
@@ -269,7 +283,7 @@ function editorialCover(ctx, W, H, o) {
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, 260 * s);
     ctx.fillStyle = C.ink;
     ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(W, y1); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = C.red;
+    ctx.fillStyle = accent;
     ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(W, y1); ctx.lineTo(W, y1 + 12 * s); ctx.lineTo(0, y0 + 12 * s); ctx.closePath(); ctx.fill();
     box = { r: W - 70 * s, l: 70 * s, top: y1 + 56 * s, bottom: H - footH };
   }
@@ -286,8 +300,8 @@ function editorialCover(ctx, W, H, o) {
     let x = box.r;
     if (o.typeLabel) {
       const tw = textW(ctx, o.typeLabel, f(800, 26 * s)) + 44 * s;
-      ctx.fillStyle = C.red; rr(ctx, x - tw, y, tw, 52 * s, 8 * s); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.textAlign = 'right'; ctx.fillText(o.typeLabel, x - 22 * s, y + 36 * s);
+      ctx.fillStyle = accent; rr(ctx, x - tw, y, tw, 52 * s, 8 * s); ctx.fill();
+      ctx.fillStyle = onAccent(accent); ctx.textAlign = 'right'; ctx.fillText(o.typeLabel, x - 22 * s, y + 36 * s);
       x -= tw + 22 * s;
     }
     if (o.dateLabel) { ctx.font = f(700, 26 * s); ctx.fillStyle = C.gold; ctx.textAlign = 'right'; ctx.fillText(o.dateLabel, x, y + 36 * s); }
@@ -314,7 +328,7 @@ function editorialCover(ctx, W, H, o) {
 }
 
 function editorialCard(ctx, W, H, o) {
-  const s = unit(W, H), wide = isWide(W, H);
+  const s = unit(W, H), wide = isWide(W, H), accent = typeAccent(o);
   ctx.direction = 'rtl';
   ctx.fillStyle = C.ink; ctx.fillRect(0, 0, W, H);
   let box;
@@ -343,12 +357,12 @@ function editorialCard(ctx, W, H, o) {
   // big date block
   const d = dateParts(o.dateLabel);
   if (d.day || d.rest || o.typeLabel) {
-    ctx.fillStyle = C.red; ctx.fillRect(box.r - 8 * s, y, 8 * s, 128 * s);
+    ctx.fillStyle = accent; ctx.fillRect(box.r - 8 * s, y, 8 * s, 128 * s);
     let x = box.r - 30 * s;
     if (d.day) {
       ctx.font = f(800, 112 * s); ctx.fillStyle = '#fff'; ctx.textAlign = 'right';
-      ctx.fillText(d.day, x, y + 108 * s);
-      x -= ctx.measureText(d.day).width + 26 * s;
+      ctx.fillText(bigDay(d.day), x, y + 108 * s);
+      x -= ctx.measureText(bigDay(d.day)).width + 26 * s;
     }
     ctx.textAlign = 'right';
     ctx.font = f(800, 32 * s); ctx.fillStyle = C.gold; ctx.fillText(d.rest || o.typeLabel || '', x, y + 52 * s);
@@ -364,7 +378,7 @@ function editorialCard(ctx, W, H, o) {
   if (names.length) {
     ctx.font = f(700, 22 * s); ctx.fillStyle = C.gold; ctx.textAlign = 'right';
     ctx.fillText(`فريق الاستجابة  ·  ${names.length}`, box.r, y + 24 * s);
-    y = chips(ctx, names, box.r, y + 44 * s, maxW, s, { bg: 'rgba(255,255,255,.08)', stroke: 'rgba(255,255,255,.2)', fg: '#fff', accent: C.red }) + 38 * s;
+    y = chips(ctx, names, box.r, y + 44 * s, maxW, s, { bg: 'rgba(255,255,255,.08)', stroke: 'rgba(255,255,255,.2)', fg: '#fff', accent }) + 38 * s;
     ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(box.l, y, maxW, 1.5 * s);
     y += 26 * s;
   }
@@ -405,8 +419,8 @@ function dateTile(ctx, o, x, y, s) {
   rr(ctx, x, y, tw, th, 24 * s); ctx.fillStyle = '#fff'; ctx.fill(); ctx.restore();
   ctx.textAlign = 'center';
   let yy = y;
-  if (d.day) { ctx.font = f(800, 84 * s); ctx.fillStyle = C.ink; ctx.fillText(d.day, x + tw / 2, y + 96 * s); yy = y + 60 * s; }
-  const [month, ...yr] = d.rest.split(/\s+(?=[0-9٠-٩]{4}$)/);
+  if (d.day) { ctx.font = f(800, 84 * s); ctx.fillStyle = C.ink; ctx.fillText(bigDay(d.day), x + tw / 2, y + 96 * s); yy = y + 60 * s; }
+  const [month, ...yr] = d.rest.split(/\s+(?=[0-9]{4}$)/);
   ctx.font = f(700, 23 * s); ctx.fillStyle = C.green; ctx.fillText(month || '', x + tw / 2, yy + 78 * s);
   ctx.font = f(600, 21 * s); ctx.fillStyle = '#8b938d'; ctx.fillText(yr.join(' '), x + tw / 2, yy + 108 * s);
 }
@@ -598,7 +612,7 @@ function nightCard(ctx, W, H, o) {
   }
   const names = (o.names || []).filter(Boolean);
   const d = dateParts(o.dateLabel);
-  const stats = [[d.day || d.rest, d.day ? d.rest : 'التاريخ'], [o.typeLabel, 'النوع'], [names.length ? String(names.length) : '', 'المشاركون']].filter(([v]) => v);
+  const stats = [[d.day ? bigDay(d.day) : d.rest, d.day ? d.rest : 'التاريخ'], [o.typeLabel, 'النوع'], [names.length ? String(names.length) : '', 'المشاركون']].filter(([v]) => v);
   if (stats.length) {
     const gap = 20 * s, sw = (maxW - gap * (stats.length - 1)) / stats.length, sh = 140 * s;
     stats.forEach(([big, small], i) => {
@@ -738,11 +752,14 @@ function heritageCard(ctx, W, H, o) {
 
 /* ------------------------------------------------------------------ registry */
 
+// Every design gets its dates with English digits.
+const prep = (draw) => (ctx, W, H, o) => draw(ctx, W, H, { ...o, dateLabel: latinDigits(o.dateLabel) });
+
 export const DESIGNS = [
-  { key: 'editorial', title: 'تحريري', text: 'صورة كاملة ولوح داكن مائل بحافة حمراء وعنوان كبير', swatch: ['#0c1f15', '#d62a2f'], cover: editorialCover, card: editorialCard },
-  { key: 'minimal', title: 'بسيط', text: 'خلفية ورقية هادئة وصورة بزوايا مستديرة وبطاقة تاريخ', swatch: ['#f5f4ef', '#1f8a3b'], cover: minimalCover, card: minimalCard },
-  { key: 'night', title: 'زجاجي ليلي', text: 'صورة بلون أخضر ولوح زجاجي ولمسات ذهبية', swatch: ['#123524', '#c9a45c'], cover: nightCover, card: nightCard },
-  { key: 'heritage', title: 'تراثي', text: 'زخرفة إسلامية وصورة داخل محراب وزخارف ذهبية', swatch: ['#f7f2e8', '#0d3b22'], cover: heritageCover, card: heritageCard },
+  { key: 'editorial', title: 'تحريري', text: 'صورة كاملة ولوح داكن مائل بحافة حمراء وعنوان كبير', swatch: ['#0c1f15', '#d62a2f'], cover: prep(editorialCover), card: prep(editorialCard) },
+  { key: 'minimal', title: 'بسيط', text: 'خلفية ورقية هادئة وصورة بزوايا مستديرة وبطاقة تاريخ', swatch: ['#f5f4ef', '#1f8a3b'], cover: prep(minimalCover), card: prep(minimalCard) },
+  { key: 'night', title: 'زجاجي ليلي', text: 'صورة بلون أخضر ولوح زجاجي ولمسات ذهبية', swatch: ['#123524', '#c9a45c'], cover: prep(nightCover), card: prep(nightCard) },
+  { key: 'heritage', title: 'تراثي', text: 'زخرفة إسلامية وصورة داخل محراب وزخارف ذهبية', swatch: ['#f7f2e8', '#0d3b22'], cover: prep(heritageCover), card: prep(heritageCard) },
 ];
 export const designByKey = (key) => DESIGNS.find((d) => d.key === key);
 

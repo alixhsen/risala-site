@@ -58,7 +58,7 @@ function SocialCard({ draw, label, text, fileSuffix, fileBase, onPointerDown, on
 // the full details, so posting both together reads as one consistent set.
 // Both share one zoom/position for the photo - drag either preview, or use
 // the zoom slider, and both stay in sync since it's the same source photo.
-export default function SocialPost({ settings, title, coverUrl, dateLabel, typeLabel, summary, body, names }) {
+export default function SocialPost({ settings, title, coverUrl, dateLabel, typeLabel, typeColor, summary, body, names }) {
   const drag = useRef(null);
   const [photo, setPhoto] = useState(null);
   const [photoFailed, setPhotoFailed] = useState(false);
@@ -124,7 +124,7 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
     photo, logo, zoom: crop.zoom, posX: crop.posX, posY: crop.posY, color: 'green',
     line1: settings.line1, line3: settings.line3,
     phone: settings.phone, instagramHandle: instagramHandle(settings.instagram),
-    dateLabel,
+    dateLabel, typeColor,
   };
   const people = (names || []).filter(Boolean);
   const drawFirst = design

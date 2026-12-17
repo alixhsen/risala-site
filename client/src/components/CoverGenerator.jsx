@@ -63,6 +63,7 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
     dateLabel: initialInfo?.dateLabel || '',
     names: (initialInfo?.names || []).join('، '),
     body: initialInfo?.body || '',
+    typeColor: initialInfo?.typeColor || '#d62a2f',
     summary: '',
   });
   const set = (patch) => setO((prev) => ({ ...prev, ...patch }));
@@ -86,6 +87,7 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
       dateLabel: initialInfo.dateLabel || '',
       names: (initialInfo.names || []).join('، '),
       body: initialInfo.body || '',
+      ...(initialInfo.typeColor ? { typeColor: initialInfo.typeColor } : {}),
     });
   }, [infoKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -301,6 +303,13 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
               </button>
             ))}
           </div>
+          {o.design === 'editorial' && design && (
+            <label className="gen-accent">
+              <span>لون الخط والوسم</span>
+              <input type="color" value={o.typeColor} onChange={(e) => set({ typeColor: e.target.value })} />
+              <small>يؤخذ تلقائياً من لون نوع المهمة</small>
+            </label>
+          )}
           {!design && <p className="gen-sublabel">اللون</p>}
           {!design && <div className="gen-swatches">
             {Object.entries(BAND_COLORS).map(([k, v]) => (

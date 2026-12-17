@@ -1,21 +1,37 @@
 import { useDialog } from '../../components/admin/Dialog.jsx';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Pin, PinOff } from 'lucide-react';
+import { Link, Outlet, useNavigate } from 'react-router-dom';
+import { Pin, PinOff, Pencil, Trash2, Siren, Activity, Newspaper, FileText, Plus, ExternalLink } from 'lucide-react';
 import { useLoad } from '../../App.jsx';
 import { useAdmin } from '../../components/AdminLayout.jsx';
+import { AdminHead } from '../../components/admin/AdminPage.jsx';
+import { StatTiles, FilterBar, ChipFilter, IconButton, EmptyPanel } from '../../components/admin/DataPage.jsx';
 import { api, CATEGORIES, CATEGORY_LABELS, STATUS, formatDate } from '../../lib/api.js';
 
 const MAX_PINNED = 3;
+const CATEGORY_ICON = { mission: Siren, activity: Activity, news: Newspaper };
+const PUBLIC_PATH = { mission: '/missions', activity: '/activities', news: '/news' };
 
+// The content list. Opening a post (or a new one) shows the editor in a
+// dialog over this list - it is a child route, rendered by <Outlet>, so a
+// link to /admin/posts/12 still opens straight into that post.
 export default function Posts() {
   const { confirm, notify } = useDialog();
-  const { isAdmin } = useAdmin();
-  const [category, setCategory] = useState('');
+  const admin = useAdmin();
+  const { isAdmin } = admin;
+  const navigate = useNavigate();
+  const [category, setCategory] = useState('all');
+  const [status, setStatus] = useState('all');
+  const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState(null);
   const { data, loading, error, reload } = useLoad('/admin/posts', []);
-  const shown = category ? data.filter((p) => p.category === category) : data;
   const pinnedCount = useMemo(() => data.filter((p) => p.pinned).length, [data]);
+
+  const count = (fn) => data.filter(fn).length;
+  const q = search.trim();
+  const rows = data.filter((p) => (category === 'all' || p.category === category)
+    && (status === 'all' || p.status === status)
+    && (!q || [p.title, p.summary, p.author, p.mission_type_name].some((v) => v && String(v).includes(q))));
 
   async function remove(post) {
     if (!(await confirm(`حذف "${post.title}" نهائياً؟`, { danger: true }))) return;
@@ -37,70 +53,101 @@ export default function Posts() {
 
   return (
     <>
-      <div className="page-head">
-        <h1>المحتوى</h1>
-        <div className="actions">
-          {Object.entries(CATEGORY_LABELS).map(([key, l]) => (
-            <Link key={key} className="btn primary" to={`/admin/posts/new?category=${key}`}>{l.new}</Link>
-          ))}
-        </div>
-      </div>
+      <AdminHead
+        kicker="المحتوى والتواصل"
+        title="المنشورات"
+        subtitle="المهام والأنشطة والأخبار المنشورة على الموقع. اضغط على أي منشور لتعديله."
+        actions={Object.entries(CATEGORY_LABELS).map(([key, l], i) => {
+          const Icon = CATEGORY_ICON[key];
+          return (
+            <Link key={key} className={`btn ${i === 0 ? 'primary' : 'outline'}`} to={`/admin/posts/new?category=${key}`}>
+              <Plus size={15} aria-hidden="true" /> <Icon size={15} aria-hidden="true" /> {l.new}
+            </Link>
+          );
+        })}
+      />
 
-      <p className="hint">
-        المثبّتة في أعلى القوائم العامة: {pinnedCount}/{MAX_PINNED}
-        {pinnedCount >= MAX_PINNED && ' — ألغِ تثبيت منشور لتثبيت آخر.'}
-      </p>
+      <StatTiles items={[
+        { label: 'كل المنشورات', value: data.length, sub: `${count((p) => p.category === 'mission')} مهمة · ${count((p) => p.category === 'activity')} نشاط · ${count((p) => p.category === 'news')} خبر` },
+        { label: 'منشورة على الموقع', value: count((p) => p.status === 'published'), tone: 'ok' },
+        { label: 'بانتظار الموافقة', value: count((p) => p.status === 'pending'), tone: 'warn', sub: isAdmin ? 'راجعها وانشرها' : 'لدى المدير' },
+        { label: 'مثبّتة في الأعلى', value: `${pinnedCount}/${MAX_PINNED}`, tone: 'gold', sub: pinnedCount >= MAX_PINNED ? 'ألغِ تثبيت واحد لتثبيت آخر' : 'تظهر أولاً في القوائم' },
+      ]} />
 
-      <div className="chips">
-        <button className={category === '' ? 'on' : ''} onClick={() => setCategory('')}>الكل</button>
-        {Object.entries(CATEGORIES).map(([key, label]) => (
-          <button key={key} className={category === key ? 'on' : ''} onClick={() => setCategory(key)}>{label}</button>
-        ))}
-      </div>
+      <FilterBar search={search} onSearch={setSearch} placeholder="ابحث بالعنوان أو الكاتب أو نوع المهمة">
+        <ChipFilter label="القسم" value={category} onChange={setCategory} options={[
+          ['all', 'الكل', data.length],
+          ...Object.entries(CATEGORIES).map(([k, v]) => [k, v, count((p) => p.category === k)]),
+        ]} />
+        <ChipFilter label="الحالة" value={status} onChange={setStatus} options={[
+          ['all', 'كل الحالات'],
+          ...Object.entries(STATUS).map(([k, v]) => [k, v, count((p) => p.status === k)]),
+        ]} />
+      </FilterBar>
 
       {error && <p className="error">{error}</p>}
-      {!loading && shown.length === 0 && <p className="muted">لا محتوى بعد.</p>}
-      {shown.length > 0 && (
-        <div className="table-wrap">
+      {!loading && data.length === 0 && <EmptyPanel icon={FileText} title="لا محتوى بعد" text="ابدأ بإضافة مهمة أو نشاط أو خبر من الأزرار أعلاه." />}
+      {data.length > 0 && rows.length === 0 && <EmptyPanel title="لا نتائج مطابقة" text="جرّب كلمة بحث أخرى، أو غيّر التصفية." />}
+
+      {rows.length > 0 && (
+        <div className="table-wrap admin-table posts-table">
           <table>
-            <thead><tr><th>الغلاف</th><th>العنوان</th><th>النوع</th><th>الحالة</th><th>التاريخ</th><th></th></tr></thead>
+            <thead>
+              <tr><th>المنشور</th><th>القسم</th><th>الحالة</th><th>التاريخ</th><th aria-label="إجراءات"></th></tr>
+            </thead>
             <tbody>
-              {shown.map((p) => (
-                <tr key={p.id} className={p.pinned ? 'is-pinned' : ''}>
-                  <td>{p.cover_url ? <img className="thumb" src={p.cover_url} alt="" /> : <div className="thumb" />}</td>
-                  <td>
-                    <Link to={`/admin/posts/${p.id}`}>{p.title}</Link>
-                    {!!p.pinned && <span className="pin-badge"><Pin size={11} aria-hidden="true" /> مثبّت</span>}
-                    <small>{p.author}</small>
-                  </td>
-                  <td>
-                    {CATEGORIES[p.category]}
-                    {p.mission_type_name && <small>{p.mission_type_name}</small>}
-                    {p.paramedic_count > 0 && <small>{p.paramedic_count} مشاركين</small>}
-                  </td>
-                  <td><span className={`status ${p.status}`}>{STATUS[p.status]}</span></td>
-                  <td>{formatDate(p.event_date || p.updated_at)}</td>
-                  <td className="row-actions">
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        className="link"
-                        onClick={() => togglePin(p)}
-                        disabled={busyId === p.id || (!p.pinned && pinnedCount >= MAX_PINNED)}
-                        title={p.pinned ? 'إلغاء التثبيت' : `تثبيت (${pinnedCount}/${MAX_PINNED})`}
-                      >
-                        {p.pinned ? <PinOff size={14} aria-hidden="true" /> : <Pin size={14} aria-hidden="true" />} {p.pinned ? 'إلغاء التثبيت' : 'تثبيت'}
-                      </button>
-                    )}
-                    <Link to={`/admin/posts/${p.id}`}>تعديل</Link>
-                    {isAdmin && <button className="link danger" onClick={() => remove(p)}>حذف</button>}
-                  </td>
-                </tr>
-              ))}
+              {rows.map((p) => {
+                const Icon = CATEGORY_ICON[p.category] || FileText;
+                const open = () => navigate(`/admin/posts/${p.id}`);
+                return (
+                  <tr key={p.id} className={`post-row${p.pinned ? ' is-pinned' : ''}`} onClick={(e) => { if (!e.target.closest('a, button')) open(); }}>
+                    <td>
+                      <div className="post-cell">
+                        <span className="post-thumb">{p.cover_url ? <img src={p.cover_url} alt="" loading="lazy" /> : <Icon size={20} aria-hidden="true" />}</span>
+                        <span className="post-cell-text">
+                          <Link to={`/admin/posts/${p.id}`} className="post-title">
+                            {!!p.pinned && <Pin size={13} className="post-pin" aria-label="مثبّت" />}
+                            {p.title}
+                          </Link>
+                          <small>
+                            {p.author}
+                            {p.paramedic_count > 0 && ` · ${p.paramedic_count} مشاركين`}
+                          </small>
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <span className={`cat-chip cat-${p.category}`}><Icon size={13} aria-hidden="true" /> {CATEGORIES[p.category]}</span>
+                      {p.mission_type_name && <small className="cat-sub">{p.mission_type_name}</small>}
+                    </td>
+                    <td><span className={`status ${p.status}`}>{STATUS[p.status]}</span></td>
+                    <td className="nowrap">{formatDate(p.event_date || p.updated_at)}</td>
+                    <td className="row-actions-icons">
+                      {p.status === 'published' && (
+                        <a className="icon-btn" href={`${PUBLIC_PATH[p.category]}/${p.id}`} target="_blank" rel="noreferrer" aria-label="عرض على الموقع" title="عرض على الموقع"><ExternalLink size={16} aria-hidden="true" /></a>
+                      )}
+                      {isAdmin && (
+                        <IconButton
+                          icon={p.pinned ? PinOff : Pin}
+                          label={p.pinned ? 'إلغاء التثبيت' : `تثبيت (${pinnedCount}/${MAX_PINNED})`}
+                          tone={p.pinned ? 'brand' : 'default'}
+                          disabled={busyId === p.id || (!p.pinned && pinnedCount >= MAX_PINNED)}
+                          onClick={() => togglePin(p)}
+                        />
+                      )}
+                      <IconButton icon={Pencil} label="تعديل" onClick={open} />
+                      {isAdmin && <IconButton icon={Trash2} label="حذف" tone="danger" onClick={() => remove(p)} />}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
+
+      {/* The editor reads the signed-in user from this same context, so pass it on. */}
+      <Outlet context={{ ...admin, reload }} />
     </>
   );
 }

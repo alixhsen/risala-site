@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
 
-const DB_PATH = path.join(__dirname, '..', 'data', 'risala.db');
+const DB_PATH = process.env.DB_FILE ? path.resolve(__dirname, '..', process.env.DB_FILE) : path.join(__dirname, '..', 'data', 'risala.db');
 const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 function toArea(d) {

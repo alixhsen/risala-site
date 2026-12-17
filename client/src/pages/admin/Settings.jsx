@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useLoad, useSettings } from '../../App.jsx';
 import ImageInput from '../../components/ImageInput.jsx';
 import { api } from '../../lib/api.js';
+import { AdminHead } from '../../components/admin/AdminPage.jsx';
 
 const parseList = (v) => { try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 
@@ -41,7 +42,7 @@ export default function Settings() {
 
   return (
     <form onSubmit={save}>
-      <h1>الإعدادات</h1>
+      <AdminHead kicker="النظام" title="إعدادات الموقع" subtitle="هوية الجمعية، أرقام التواصل، الصور والأرقام التي تظهر في الموقع." />
 
       <div className="card form">
         <h2>الهوية (تظهر في الموقع وفي إطار الصور)</h2>

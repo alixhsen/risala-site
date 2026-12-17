@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 // Attaches `.in-view` once an element with the `reveal` class scrolls into
 // the viewport, so the CSS fade/slide-up transition can play. Returns a
@@ -16,6 +16,8 @@ export default function useReveal() {
       }
     }, { threshold: 0.12 });
   }
+  // Stop watching when the component unmounts.
+  useEffect(() => () => observer.current?.disconnect(), []);
   return useCallback((node) => {
     if (!node) return;
     if (observer.current) observer.current.observe(node);

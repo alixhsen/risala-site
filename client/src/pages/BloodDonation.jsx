@@ -1,16 +1,17 @@
 import { useState } from 'react';
 import { Droplet, Phone, MessageCircle, Send, CheckCircle2, HeartPulse, Users } from 'lucide-react';
 import { useSettings, useLoad } from '../App.jsx';
-import { api } from '../lib/api.js';
+import { api, todayIso } from '../lib/api.js';
 import { waLink } from '../lib/links.js';
 import PageHeader from '../components/PageHeader.jsx';
 import useReveal from '../hooks/useReveal.js';
+import useTitle from '../hooks/useTitle.js';
 
 const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const EMPTY = { name: '', phone: '', blood_type: '', birth_date: '', area: '' };
-const TODAY = new Date().toISOString().slice(0, 10);
 
 export default function BloodDonation() {
+  useTitle('التبرّع بالدم');
   const { settings } = useSettings();
   const donateRef = useReveal();
   const stats = useLoad('/public/blood-stats', null);
@@ -123,7 +124,7 @@ export default function BloodDonation() {
                 </select>
               </label>
               <label className="field"><span>تاريخ الميلاد</span>
-                <input required type="date" max={TODAY} value={form.birth_date} onChange={(e) => set({ birth_date: e.target.value })} />
+                <input required type="date" max={todayIso()} value={form.birth_date} onChange={(e) => set({ birth_date: e.target.value })} />
               </label>
             </div>
             <div className="contact-grid">

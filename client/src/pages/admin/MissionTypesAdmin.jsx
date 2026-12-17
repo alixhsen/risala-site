@@ -2,10 +2,12 @@ import { useDialog } from '../../components/admin/Dialog.jsx';
 import { useState } from 'react';
 import { useLoad } from '../../App.jsx';
 import { api } from '../../lib/api.js';
+import { useAdmin } from '../../components/AdminLayout.jsx';
 
 const EMPTY = { name: '', color: '#2f9e3a', sort_order: 0, active: true };
 
 export default function MissionTypesAdmin() {
+  const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
   const { data, error, reload } = useLoad('/admin/mission-types', []);
   const [form, setForm] = useState(null);
@@ -51,7 +53,7 @@ export default function MissionTypesAdmin() {
               <input type="color" value={form.color} onChange={(e) => set({ color: e.target.value })} />
             </label>
             <label className="field"><span>الترتيب</span>
-              <input type="number" value={form.sort_order} onChange={(e) => set({ sort_order: Number(e.target.value) })} />
+              <input type="number" value={form.sort_order} onChange={(e) => set({ sort_order: e.target.value === '' ? '' : Number(e.target.value) })} />
             </label>
           </div>
           <label className="check"><input type="checkbox" checked={!!form.active} onChange={(e) => set({ active: e.target.checked })} /> ظاهر عند إضافة مهمة</label>
@@ -74,7 +76,7 @@ export default function MissionTypesAdmin() {
                 <td>{t.active ? 'نعم' : 'لا'}</td>
                 <td className="row-actions">
                   <button className="link" onClick={() => setForm({ ...t, active: !!t.active })}>تعديل</button>
-                  <button className="link danger" onClick={() => remove(t)}>حذف</button>
+                  {isAdmin && <button className="link danger" onClick={() => remove(t)}>حذف</button>}
                 </td>
               </tr>
             ))}

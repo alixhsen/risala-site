@@ -1,0 +1,806 @@
+// Designed post templates for the image generator and the social images.
+// Each design draws two images with the site's own font (Cairo):
+//   cover(ctx, W, H, o) - the photo post: photo, type, date, title, summary
+//   card(ctx, W, H, o)  - the details card: date, type, title, team, details
+// Every function adapts to the three generator sizes (portrait 4:5,
+// square 1:1 and wide 16:9). `o` carries:
+//   photo, logo, zoom, posX, posY          - the photo and its crop
+//   line1, line3, phone, instagramHandle  - identity from the settings
+//   title, typeLabel, dateLabel, summary, names[], body
+
+const FONT = '"Cairo", "Segoe UI", Tahoma, sans-serif';
+const C = { green: '#1f8a3b', deep: '#0d3b22', ink: '#0c1f15', red: '#d62a2f', gold: '#c9a45c', cream: '#f7f2e8', paper: '#f5f4ef', mute: '#6b746e' };
+
+/* ------------------------------------------------------------------ helpers */
+
+const f = (weight, px) => `${weight} ${Math.round(px)}px ${FONT}`;
+
+// Scale unit: 1 at 1080 px wide portrait/square, smaller for the wide size.
+const unit = (W, H) => Math.min(W / 1080, H / 1080);
+const isWide = (W, H) => W / H > 1.3;
+
+function photoIn(ctx, o, x, y, w, h) {
+  if (!o.photo) {
+    ctx.fillStyle = '#d9ded9';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#8a938e';
+    ctx.font = f(700, Math.min(w, h) * 0.06);
+    ctx.textAlign = 'center';
+    ctx.fillText('ارفع صورة للبدء', x + w / 2, y + h / 2);
+    return;
+  }
+  const img = o.photo;
+  const scale = Math.max(w / img.width, h / img.height) * (o.zoom || 1);
+  const dw = img.width * scale;
+  const dh = img.height * scale;
+  const px = o.posX || 0;
+  const py = o.posY || 0;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.drawImage(img, x + (w - dw) * (0.5 + px * 0.5), y + (h - dh) * (0.5 + py * 0.5), dw, dh);
+  ctx.restore();
+}
+
+function rr(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+  else {
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+}
+
+// A single word wider than the line (a long hashtag or link) is cut into
+// pieces that fit, so it never runs off the image.
+function splitLong(ctx, word, maxW) {
+  if (ctx.measureText(word).width <= maxW) return [word];
+  const parts = [];
+  let cur = '';
+  for (const ch of word) {
+    if (cur && ctx.measureText(cur + ch).width > maxW) { parts.push(cur); cur = ch; } else cur += ch;
+  }
+  if (cur) parts.push(cur);
+  return parts;
+}
+
+// One line, cut with an ellipsis when wider than maxW (font must be set).
+function clip(ctx, text, maxW) {
+  let t = String(text || '');
+  if (ctx.measureText(t).width <= maxW) return t;
+  while (t.length > 1 && ctx.measureText(`${t}…`).width > maxW) t = t.slice(0, -1);
+  return `${t.trim()}…`;
+}
+
+// Word-wraps text, keeping blank-line paragraphs ('' marks a paragraph gap).
+// The last kept line gets an ellipsis when the text didn't fully fit.
+function wrap(ctx, text, maxW, maxLines = 99) {
+  const out = [];
+  String(text || '').trim().split(/\n\s*\n/).forEach((para, i) => {
+    if (!para.trim()) return;
+    if (i && out.length) out.push('');
+    let cur = '';
+    for (const word of para.trim().split(/\s+/).flatMap((w) => splitLong(ctx, w, maxW))) {
+      const t = cur ? `${cur} ${word}` : word;
+      if (cur && ctx.measureText(t).width > maxW) { out.push(cur); cur = word; } else cur = t;
+    }
+    if (cur) out.push(cur);
+  });
+  let lines = out;
+  if (lines.length > maxLines) {
+    lines = lines.slice(0, maxLines);
+    while (lines.length && lines[lines.length - 1] === '') lines.pop();
+    let last = lines[lines.length - 1] || '';
+    while (last.length > 1 && ctx.measureText(`${last}…`).width > maxW) last = last.slice(0, -1).trim();
+    lines[lines.length - 1] = `${last}…`;
+  }
+  return lines;
+}
+const linesHeight = (lines, lh, gap) => lines.reduce((h, l) => h + (l === '' ? gap : lh), 0);
+function drawLines(ctx, lines, x, y, lh, gap = lh * 0.45) {
+  for (const l of lines) {
+    if (l === '') { y += gap; continue; }
+    ctx.fillText(l, x, y);
+    y += lh;
+  }
+  return y;
+}
+
+// Shrinks the font until the text fits in maxLines lines (down to minPx).
+function fitWrap(ctx, text, weight, px, minPx, maxW, maxLines) {
+  let size = px;
+  for (;;) {
+    ctx.font = f(weight, size);
+    const all = wrap(ctx, text, maxW, 99);
+    if (all.length <= maxLines || size <= minPx) return { size, lines: wrap(ctx, text, maxW, maxLines) };
+    size -= 2;
+  }
+}
+
+// Latin / number text (phone, handle, digits) laid out left-to-right so the
+// groups never swap order inside the right-to-left canvas.
+function ltr(ctx, text, x, y, align) {
+  ctx.save();
+  ctx.direction = 'ltr';
+  ctx.textAlign = align;
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+const textW = (ctx, text, font) => { ctx.font = font; return ctx.measureText(text).width; };
+
+function logoDisc(ctx, logo, cx, cy, r, ring) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  if (logo) {
+    ctx.clip();
+    const k = (r * 1.62) / Math.max(logo.width, logo.height);
+    ctx.drawImage(logo, cx - (logo.width * k) / 2, cy - (logo.height * k) / 2, logo.width * k, logo.height * k);
+  }
+  ctx.restore();
+  if (ring) {
+    ctx.strokeStyle = ring;
+    ctx.lineWidth = Math.max(2, r * 0.06);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + r * 0.12, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+function star8(ctx, cx, cy, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8;
+    const rad = i % 2 ? r * 0.72 : r;
+    ctx.lineTo(cx + rad * Math.cos(a), cy + rad * Math.sin(a));
+  }
+  ctx.closePath();
+}
+function starPattern(ctx, x, y, w, h, cell, color) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1, cell * 0.012);
+  for (let yy = y; yy < y + h + cell; yy += cell) {
+    for (let xx = x; xx < x + w + cell; xx += cell) { star8(ctx, xx, yy, cell * 0.34); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+
+// Name chips flowing right-to-left, at most two rows. When names are left
+// over, room for the "+N" badge is kept at the end of the last row, so the
+// badge never covers a name. Returns the bottom y.
+function chips(ctx, names, right, top, maxW, s, st) {
+  const pad = 20 * s, h = 48 * s, gx = 10 * s, gy = 10 * s;
+  ctx.font = f(600, 22 * s);
+  const w = names.map((n) => ctx.measureText(n).width + pad * 2);
+  const plusW = (n) => ctx.measureText(`+${n}`).width + pad * 2;
+  const placed = [];
+  let row = 0, cur = right;
+  for (let i = 0; i < names.length; i++) {
+    const rest = names.length - i - 1;
+    const need = w[i] + (row === 1 && rest > 0 ? gx + plusW(rest) : 0);
+    if (cur - need < right - maxW) {
+      if (row === 1) break;
+      row = 1;
+      cur = right;
+      if (cur - (w[i] + (rest > 0 ? gx + plusW(rest) : 0)) < right - maxW) break;
+    }
+    placed.push([names[i], cur - w[i], top + row * (h + gy), w[i]]);
+    cur -= w[i] + gx;
+  }
+  ctx.textAlign = 'center';
+  for (const [n, x, y, cw] of placed) {
+    rr(ctx, x, y, cw, h, h / 2);
+    ctx.fillStyle = st.bg;
+    ctx.fill();
+    if (st.stroke) { ctx.strokeStyle = st.stroke; ctx.lineWidth = 1.5 * s; ctx.stroke(); }
+    ctx.fillStyle = st.fg;
+    ctx.fillText(n, x + cw / 2, y + h * 0.67);
+  }
+  const left = names.length - placed.length;
+  if (left > 0) {
+    const bw = plusW(left);
+    const y = top + row * (h + gy);
+    rr(ctx, cur - bw, y, bw, h, h / 2);
+    ctx.fillStyle = st.accent;
+    ctx.fill();
+    ctx.fillStyle = onAccent(st.accent);
+    ltr(ctx, `+${left}`, cur - bw / 2, y + h * 0.67, 'center');
+  }
+  return top + (row + 1) * (h + gy) - gy;
+}
+
+// Names in neat columns with a bullet; extra names fold into "+N".
+function nameColumns(ctx, names, right, top, maxW, cols, s, st) {
+  const maxRows = 3;
+  const capacity = cols * maxRows;
+  const shown = names.length > capacity ? names.slice(0, capacity - 1) : names;
+  const extra = names.length - shown.length;
+  const colW = maxW / cols;
+  const rowH = 48 * s;
+  ctx.font = f(st.weight || 600, 24 * s);
+  ctx.textAlign = st.center ? 'center' : 'right';
+  const items = extra ? [...shown, `+${extra}`] : shown;
+  items.forEach((n, i) => {
+    const c = i % cols, r = Math.floor(i / cols);
+    const y = top + 30 * s + r * rowH;
+    const more = extra && i === items.length - 1;
+    if (st.center) {
+      ctx.fillStyle = st.fg;
+      if (more) ltr(ctx, n, right - colW * (c + 0.5), y, 'center');
+      else ctx.fillText(clip(ctx, n, colW - 16 * s), right - colW * (c + 0.5), y);
+    } else if (more) {
+      ctx.fillStyle = st.dot;
+      ltr(ctx, n, right - c * colW - 22 * s, y, 'right');
+    } else {
+      const x = right - c * colW;
+      ctx.fillStyle = st.dot;
+      ctx.beginPath();
+      ctx.arc(x - 6 * s, y - 9 * s, 5 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = st.fg;
+      ctx.fillText(clip(ctx, n, colW - 34 * s), x - 22 * s, y);
+    }
+  });
+  return top + 30 * s + (Math.ceil(items.length / cols) - 1) * rowH + 14 * s;
+}
+
+// "5 تشرين الأول 2026" -> { day: '5', rest: 'تشرين الأول 2026' }. A weekday
+// before the day ("الأحد، 5 ...") is dropped from the big date blocks.
+function dateParts(label) {
+  const t = String(label || '').trim().split(/\s+/).filter(Boolean);
+  const i = t.findIndex((w) => /^[0-9]{1,2}[،,]?$/.test(w));
+  if (i >= 0 && i < t.length - 1) return { day: t[i].replace(/[،,]/, ''), rest: t.slice(i + 1).join(' ') };
+  return { day: '', rest: t.join(' ') };
+}
+const contact = (o) => [o.phone, o.instagramHandle].filter(Boolean);
+
+// Dates are shown with English digits (٥ -> 5).
+const latinDigits = (v) => String(v || '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
+// Big day number, always two digits: "5" -> "05".
+const bigDay = (day) => (/^\d$/.test(day) ? `0${day}` : day);
+
+// The mission type's colour (from Mission Types), or the brand red. Very
+// light colours get dark text on top of them.
+const typeAccent = (o) => (/^#[0-9a-f]{6}$/i.test(o.typeColor || '') ? o.typeColor : C.red);
+function onAccent(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.7 ? C.ink : '#fff';
+}
+
+/* =================================================================== */
+/* 1. Editorial - magazine cover: photo, diagonal dark panel, red edge   */
+/* =================================================================== */
+
+function editorialCover(ctx, W, H, o) {
+  const s = unit(W, H), wide = isWide(W, H), accent = typeAccent(o);
+  ctx.direction = 'rtl';
+  ctx.fillStyle = C.ink;
+  ctx.fillRect(0, 0, W, H);
+  let box; // content box: right edge, left edge, top, bottom
+  const footH = contact(o).length ? 92 * s : 30 * s;
+  if (wide) {
+    const px = W * 0.5;
+    photoIn(ctx, o, 0, 0, px + 80 * s, H);
+    ctx.fillStyle = C.ink;
+    ctx.beginPath(); ctx.moveTo(px + 80 * s, 0); ctx.lineTo(W, 0); ctx.lineTo(W, H); ctx.lineTo(px - 40 * s, H); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = accent; ctx.lineWidth = 10 * s;
+    ctx.beginPath(); ctx.moveTo(px + 80 * s, 0); ctx.lineTo(px - 40 * s, H); ctx.stroke();
+    box = { r: W - 64 * s, l: px + 120 * s, top: 190 * s, bottom: H - footH };
+  } else {
+    const y0 = H * (H / W > 1.1 ? 0.5 : 0.47), y1 = y0 + W * 0.075;
+    photoIn(ctx, o, 0, 0, W, y1 + 20 * s);
+    const g = ctx.createLinearGradient(0, 0, 0, 260 * s);
+    g.addColorStop(0, 'rgba(12,31,21,.8)'); g.addColorStop(1, 'rgba(12,31,21,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, 260 * s);
+    ctx.fillStyle = C.ink;
+    ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(W, y1); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = accent;
+    ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(W, y1); ctx.lineTo(W, y1 + 12 * s); ctx.lineTo(0, y0 + 12 * s); ctx.closePath(); ctx.fill();
+    box = { r: W - 70 * s, l: 70 * s, top: y1 + 56 * s, bottom: H - footH };
+  }
+  // identity
+  const idR = wide ? box.r : W - 70 * s, idY = 92 * s;
+  logoDisc(ctx, o.logo, idR - 46 * s, idY, 46 * s);
+  ctx.textAlign = 'right'; ctx.fillStyle = '#fff';
+  ctx.font = f(800, 30 * s); if (o.line1) ctx.fillText(o.line1, idR - 112 * s, idY - 2 * s);
+  ctx.font = f(400, 22 * s); ctx.fillStyle = 'rgba(255,255,255,.82)'; if (o.line3) ctx.fillText(o.line3, idR - 112 * s, idY + 32 * s);
+  // type tag + date
+  let y = box.top;
+  const maxW = box.r - box.l;
+  if (o.typeLabel || o.dateLabel) {
+    let x = box.r;
+    if (o.typeLabel) {
+      ctx.font = f(800, 26 * s);
+      const label = clip(ctx, o.typeLabel, maxW * 0.55);
+      const tw = ctx.measureText(label).width + 44 * s;
+      ctx.fillStyle = accent; rr(ctx, x - tw, y, tw, 52 * s, 8 * s); ctx.fill();
+      ctx.fillStyle = onAccent(accent); ctx.textAlign = 'right'; ctx.fillText(label, x - 22 * s, y + 36 * s);
+      x -= tw + 22 * s;
+    }
+    if (o.dateLabel) { ctx.font = f(700, 26 * s); ctx.fillStyle = C.gold; ctx.textAlign = 'right'; ctx.fillText(clip(ctx, o.dateLabel, x - box.l), x, y + 36 * s); }
+    y += 52 * s + 34 * s;
+  }
+  // title + summary sized to the room left
+  const t = fitWrap(ctx, o.title || '', 800, (wide ? 58 : 62) * s, 34 * s, maxW, 3);
+  const tlh = t.size * 1.38;
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'right'; ctx.font = f(800, t.size);
+  y = drawLines(ctx, t.lines, box.r, y + t.size * 0.95, tlh) - tlh + t.size * 0.55;
+  if (o.summary) {
+    ctx.font = f(400, 27 * s); ctx.fillStyle = 'rgba(255,255,255,.8)';
+    const lh = 44 * s;
+    const n = Math.max(0, Math.floor((box.bottom - 20 * s - y - 10 * s) / lh));
+    if (n) drawLines(ctx, wrap(ctx, o.summary, maxW, Math.min(3, n)), box.r, y + 44 * s, lh);
+  }
+  // footer
+  if (contact(o).length) {
+    ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fillRect(box.l, H - 92 * s, maxW, 1.5 * s);
+    ctx.font = f(700, 26 * s);
+    if (o.phone) { ctx.fillStyle = '#fff'; ltr(ctx, o.phone, box.r, H - 44 * s, 'right'); }
+    if (o.instagramHandle) { ctx.fillStyle = C.gold; ltr(ctx, o.instagramHandle, box.l, H - 44 * s, 'left'); }
+  }
+}
+
+function editorialCard(ctx, W, H, o) {
+  const s = unit(W, H), wide = isWide(W, H), accent = typeAccent(o);
+  ctx.direction = 'rtl';
+  ctx.fillStyle = C.ink; ctx.fillRect(0, 0, W, H);
+  let box;
+  if (wide) {
+    const pw = W * 0.34;
+    if (o.photo) {
+      photoIn(ctx, o, 0, 0, pw, H);
+      const g = ctx.createLinearGradient(pw * 0.55, 0, pw, 0);
+      g.addColorStop(0, 'rgba(12,31,21,0)'); g.addColorStop(1, C.ink);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, pw + 1, H);
+    }
+    box = { r: W - 64 * s, l: (o.photo ? pw : 0) + 64 * s, top: 70 * s };
+  } else {
+    const ph = H * (H / W > 1.1 ? 0.3 : 0.24);
+    if (o.photo) {
+      photoIn(ctx, o, 0, 0, W, ph);
+      const g = ctx.createLinearGradient(0, ph * 0.35, 0, ph);
+      g.addColorStop(0, 'rgba(12,31,21,0)'); g.addColorStop(1, C.ink);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, ph + 1);
+    }
+    box = { r: W - 70 * s, l: 70 * s, top: o.photo ? ph - 90 * s : 80 * s };
+  }
+  const maxW = box.r - box.l;
+  const bottom = H - 130 * s;
+  let y = box.top;
+  // big date block
+  const d = dateParts(o.dateLabel);
+  if (d.day || d.rest || o.typeLabel) {
+    ctx.fillStyle = accent; ctx.fillRect(box.r - 8 * s, y, 8 * s, 128 * s);
+    let x = box.r - 30 * s;
+    if (d.day) {
+      ctx.font = f(800, 112 * s); ctx.fillStyle = '#fff'; ctx.textAlign = 'right';
+      ctx.fillText(bigDay(d.day), x, y + 108 * s);
+      x -= ctx.measureText(bigDay(d.day)).width + 26 * s;
+    }
+    ctx.textAlign = 'right';
+    ctx.font = f(800, 32 * s); ctx.fillStyle = C.gold; ctx.fillText(clip(ctx, d.rest || o.typeLabel || '', x - box.l), x, y + 52 * s);
+    ctx.font = f(400, 26 * s); ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.fillText(clip(ctx, d.rest ? (o.typeLabel || '') : '', x - box.l), x, y + 100 * s);
+    y += 128 * s + 50 * s;
+  }
+  if (o.title) {
+    const t = fitWrap(ctx, o.title, 800, 50 * s, 32 * s, maxW, 2);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'right'; ctx.font = f(800, t.size);
+    y = drawLines(ctx, t.lines, box.r, y + t.size, t.size * 1.45) + 10 * s;
+  }
+  const names = (o.names || []).filter(Boolean);
+  if (names.length) {
+    ctx.font = f(700, 22 * s); ctx.fillStyle = C.gold; ctx.textAlign = 'right';
+    ctx.fillText(`فريق الاستجابة  ·  ${names.length}`, box.r, y + 24 * s);
+    y = chips(ctx, names, box.r, y + 44 * s, maxW, s, { bg: 'rgba(255,255,255,.08)', stroke: 'rgba(255,255,255,.2)', fg: '#fff', accent }) + 38 * s;
+    ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(box.l, y, maxW, 1.5 * s);
+    y += 26 * s;
+  }
+  if (o.body) {
+    ctx.font = f(400, 28 * s); ctx.fillStyle = 'rgba(255,255,255,.88)'; ctx.textAlign = 'right';
+    const lh = 46 * s;
+    const n = Math.max(1, Math.floor((bottom - y) / lh));
+    drawLines(ctx, wrap(ctx, o.body, maxW, n), box.r, y + 34 * s, lh, 20 * s);
+  }
+  // footer identity
+  logoDisc(ctx, o.logo, box.l + 40 * s, H - 76 * s, 38 * s);
+  ctx.textAlign = 'left';
+  ctx.font = f(800, 23 * s); ctx.fillStyle = '#fff'; if (o.line3 || o.line1) ctx.fillText(o.line3 || o.line1, box.l + 96 * s, H - 82 * s);
+  ctx.font = f(400, 21 * s); ctx.fillStyle = 'rgba(255,255,255,.6)';
+  if (contact(o).length) ltr(ctx, contact(o).join('   ·   '), box.l + 96 * s, H - 50 * s, 'left');
+}
+
+/* =================================================================== */
+/* 2. Minimal - paper background, rounded photo card, floating date tile */
+/* =================================================================== */
+
+function minimalHeader(ctx, o, r, l, y, s, kicker) {
+  logoDisc(ctx, o.logo, r - 38 * s, y, 38 * s);
+  ctx.textAlign = 'right';
+  ctx.font = f(800, 26 * s); ctx.fillStyle = C.ink; if (o.line1) ctx.fillText(o.line1, r - 92 * s, y - 4 * s);
+  ctx.font = f(400, 21 * s); ctx.fillStyle = C.mute; if (o.line3) ctx.fillText(o.line3, r - 92 * s, y + 28 * s);
+  if (kicker) { ctx.font = f(800, 22 * s); ctx.fillStyle = C.green; ctx.textAlign = 'left'; ctx.fillText(kicker, l, y + 8 * s); }
+}
+function minimalFooter(ctx, o, W, H, s, l) {
+  ctx.fillStyle = C.green; ctx.fillRect(0, H - 12 * s, W, 12 * s);
+  if (contact(o).length) { ctx.font = f(600, 22 * s); ctx.fillStyle = C.mute; ltr(ctx, contact(o).join('   ·   '), l, H - 44 * s, 'left'); }
+}
+function dateTile(ctx, o, x, y, s) {
+  const d = dateParts(o.dateLabel);
+  if (!d.day && !d.rest) return;
+  const tw = 172 * s, th = d.day ? 188 * s : 120 * s;
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 30 * s; ctx.shadowOffsetY = 10 * s;
+  rr(ctx, x, y, tw, th, 24 * s); ctx.fillStyle = '#fff'; ctx.fill(); ctx.restore();
+  ctx.textAlign = 'center';
+  let yy = y;
+  if (d.day) { ctx.font = f(800, 84 * s); ctx.fillStyle = C.ink; ctx.fillText(bigDay(d.day), x + tw / 2, y + 96 * s); yy = y + 60 * s; }
+  const [month, ...yr] = d.rest.split(/\s+(?=[0-9]{4}$)/);
+  ctx.font = f(700, 23 * s); ctx.fillStyle = C.green; ctx.fillText(clip(ctx, month || '', tw - 20 * s), x + tw / 2, yy + 78 * s);
+  ctx.font = f(600, 21 * s); ctx.fillStyle = '#8b938d'; ctx.fillText(clip(ctx, yr.join(' '), tw - 20 * s), x + tw / 2, yy + 108 * s);
+}
+function typePill(ctx, full, r, y, s) {
+  ctx.font = f(700, 23 * s);
+  const text = clip(ctx, full, 420 * s);
+  const kw = ctx.measureText(text).width + 58 * s;
+  rr(ctx, r - kw, y, kw, 50 * s, 25 * s); ctx.fillStyle = 'rgba(255,255,255,.94)'; ctx.fill();
+  ctx.fillStyle = C.red; ctx.beginPath(); ctx.arc(r - 22 * s, y + 25 * s, 6 * s, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = C.ink; ctx.textAlign = 'right'; ctx.fillText(text, r - 38 * s, y + 34 * s);
+}
+
+function minimalCover(ctx, W, H, o) {
+  const s = unit(W, H), wide = isWide(W, H), m = 64 * s;
+  ctx.direction = 'rtl';
+  ctx.fillStyle = C.paper; ctx.fillRect(0, 0, W, H);
+  const footH = 80 * s;
+  if (wide) {
+    const pw = W * 0.5, px = m, py = m, ph = H - m * 2 - 12 * s;
+    ctx.save(); rr(ctx, px, py, pw, ph, 32 * s); ctx.clip(); photoIn(ctx, o, px, py, pw, ph); ctx.restore();
+    if (o.typeLabel) typePill(ctx, o.typeLabel, px + pw - 26 * s, py + 26 * s, s);
+    dateTile(ctx, o, px + 30 * s, py + ph - 218 * s, s);
+    const r = W - m, l = px + pw + 60 * s;
+    minimalHeader(ctx, o, r, l, 96 * s, s, '');
+    let y = 220 * s;
+    const t = fitWrap(ctx, o.title || '', 800, 52 * s, 32 * s, r - l, 4);
+    ctx.fillStyle = C.ink; ctx.textAlign = 'right'; ctx.font = f(800, t.size);
+    y = drawLines(ctx, t.lines, r, y + t.size, t.size * 1.42);
+    if (o.summary) { ctx.font = f(400, 25 * s); ctx.fillStyle = '#5d6660'; const n = Math.floor((H - footH - y - 10 * s) / (40 * s)); if (n > 0) drawLines(ctx, wrap(ctx, o.summary, r - l, Math.min(4, n)), r, y + 26 * s, 40 * s); }
+    minimalFooter(ctx, o, W, H, s, l);
+    return;
+  }
+  minimalHeader(ctx, o, W - m, m, 92 * s, s, o.kicker || '');
+  const py = 160 * s, ph = H * (H / W > 1.1 ? 0.52 : 0.44), pw = W - m * 2;
+  ctx.save(); rr(ctx, m, py, pw, ph, 36 * s); ctx.clip(); photoIn(ctx, o, m, py, pw, ph); ctx.restore();
+  if (o.typeLabel) typePill(ctx, o.typeLabel, W - m - 28 * s, py + 28 * s, s);
+  const hasDate = !!(o.dateLabel || '').trim();
+  dateTile(ctx, o, m + 40 * s, py + ph - 94 * s, s);
+  let y = py + ph + 30 * s;
+  const titleW = pw - (hasDate ? 240 * s : 0);
+  const t = fitWrap(ctx, o.title || '', 800, 54 * s, 32 * s, titleW, 3);
+  ctx.fillStyle = C.ink; ctx.textAlign = 'right'; ctx.font = f(800, t.size);
+  y = drawLines(ctx, t.lines, W - m, y + t.size, t.size * 1.4);
+  if (o.summary) {
+    y = Math.max(y, hasDate ? py + ph + 120 * s : y);
+    ctx.font = f(400, 25 * s); ctx.fillStyle = '#5d6660';
+    const n = Math.floor((H - footH - y - 6 * s) / (40 * s));
+    if (n > 0) drawLines(ctx, wrap(ctx, o.summary, pw, Math.min(3, n)), W - m, y + 28 * s, 40 * s);
+  }
+  minimalFooter(ctx, o, W, H, s, m);
+}
+
+function minimalCard(ctx, W, H, o) {
+  const s = unit(W, H), wide = isWide(W, H), m = 64 * s;
+  ctx.direction = 'rtl';
+  ctx.fillStyle = C.paper; ctx.fillRect(0, 0, W, H);
+  const r = W - m, maxW = W - m * 2;
+  let y = 64 * s;
+  ctx.textAlign = 'right'; ctx.font = f(800, 22 * s); ctx.fillStyle = C.green; ctx.fillText(o.kicker || 'التفاصيل', r, y + 20 * s);
+  y += 34 * s;
+  if (o.title) {
+    const t = fitWrap(ctx, o.title, 800, 48 * s, 30 * s, maxW, 2);
+    ctx.fillStyle = C.ink; ctx.font = f(800, t.size);
+    y = drawLines(ctx, t.lines, r, y + t.size * 1.05, t.size * 1.4) + 4 * s;
+  }
+  // info tiles
+  const names = (o.names || []).filter(Boolean);
+  const tiles = [['التاريخ', o.dateLabel], ['النوع', o.typeLabel], ['المشاركون', names.length ? String(names.length) : '']].filter(([, v]) => v);
+  if (tiles.length) {
+    const gap = 16 * s, cw = (maxW - gap * (tiles.length - 1)) / tiles.length, th = 112 * s;
+    tiles.forEach(([k, v], i) => {
+      const x = r - (i + 1) * cw - i * gap;
+      rr(ctx, x, y, cw, th, 20 * s); ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.textAlign = 'right'; ctx.font = f(600, 20 * s); ctx.fillStyle = '#8b938d'; ctx.fillText(k, x + cw - 22 * s, y + 40 * s);
+      const vf = fitWrap(ctx, v, 800, 27 * s, 18 * s, cw - 40 * s, 1);
+      ctx.font = f(800, vf.size); ctx.fillStyle = C.ink; ctx.fillText(vf.lines[0] || '', x + cw - 22 * s, y + 84 * s);
+    });
+    y += th + 44 * s;
+  }
+  if (names.length) {
+    ctx.textAlign = 'right'; ctx.font = f(800, 22 * s); ctx.fillStyle = C.green; ctx.fillText('فريق الاستجابة', r, y);
+    y = nameColumns(ctx, names, r, y + 12 * s, maxW, wide ? 4 : 3, s, { dot: C.green, fg: C.ink }) + 24 * s;
+    ctx.fillStyle = '#e3e2da'; ctx.fillRect(m, y, maxW, 2 * s); y += 24 * s;
+  }
+  if (o.body) {
+    ctx.font = f(400, 27 * s); ctx.fillStyle = '#3c443f'; ctx.textAlign = 'right';
+    const lh = 46 * s, n = Math.max(1, Math.floor((H - 130 * s - y) / lh));
+    drawLines(ctx, wrap(ctx, o.body, maxW, n), r, y + 36 * s, lh, 20 * s);
+  }
+  logoDisc(ctx, o.logo, r - 34 * s, H - 80 * s, 34 * s);
+  ctx.textAlign = 'right'; ctx.font = f(800, 22 * s); ctx.fillStyle = C.ink; if (o.line3 || o.line1) ctx.fillText(o.line3 || o.line1, r - 84 * s, H - 72 * s);
+  ctx.fillStyle = C.green; ctx.fillRect(0, H - 12 * s, W, 12 * s);
+  if (contact(o).length) { ctx.font = f(600, 22 * s); ctx.fillStyle = C.mute; ltr(ctx, contact(o).join('   ·   '), m, H - 72 * s, 'left'); }
+}
+
+/* =================================================================== */
+/* 3. Night glass - green duotone photo, frosted glass, gold accents     */
+/* =================================================================== */
+
+function duotone(ctx, o, x, y, w, h) {
+  ctx.save(); ctx.filter = 'grayscale(1) contrast(1.15) brightness(.9)'; photoIn(ctx, o, x, y, w, h); ctx.restore();
+  ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#2c7a4b'; ctx.fillRect(x, y, w, h); ctx.restore();
+  ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = '#0b1c13'; ctx.fillRect(x, y, w, h); ctx.restore();
+}
+// Frosted panel: a blurred, darkened copy of the background photo.
+function glass(ctx, o, W, H, x, y, w, h, r, s) {
+  ctx.save();
+  rr(ctx, x, y, w, h, r); ctx.clip();
+  if (o.photo) { ctx.filter = 'blur(30px) brightness(.42) saturate(1.1)'; photoIn(ctx, { ...o, zoom: (o.zoom || 1) * 1.08 }, -40 * s, -40 * s, W + 80 * s, H + 80 * s); ctx.filter = 'none'; }
+  else { ctx.fillStyle = 'rgba(20,40,28,.85)'; ctx.fillRect(x, y, w, h); }
+  ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(x, y, w, h);
+  ctx.restore();
+  rr(ctx, x, y, w, h, r); ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 1.5 * s; ctx.stroke();
+}
+function nightHeader(ctx, o, r, y, s, color = '#fff') {
+  logoDisc(ctx, o.logo, r - 46 * s, y, 44 * s, C.gold);
+  ctx.textAlign = 'right';
+  ctx.font = f(800, 30 * s); ctx.fillStyle = color; if (o.line1) ctx.fillText(o.line1, r - 116 * s, y - 2 * s);
+  ctx.font = f(400, 21 * s); ctx.fillStyle = C.gold; if (o.line3) ctx.fillText(o.line3, r - 116 * s, y + 32 * s);
+}
+function nightFooter(ctx, o, W, H, s, r, l) {
+  ctx.font = f(700, 24 * s);
+  if (o.phone) { ctx.fillStyle = '#fff'; ltr(ctx, o.phone, r, H - 40 * s, 'right'); }
+  if (o.instagramHandle) { ctx.fillStyle = C.gold; ltr(ctx, o.instagramHandle, l, H - 40 * s, 'left'); }
+}
+function liveBadge(ctx, full, r, y, s, maxW) {
+  ctx.font = f(700, 22 * s);
+  const text = clip(ctx, full, maxW - 64 * s);
+  const kw = ctx.measureText(text).width + 64 * s;
+  rr(ctx, r - kw, y, kw, 46 * s, 23 * s); ctx.fillStyle = 'rgba(214,42,47,.18)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(214,42,47,.7)'; ctx.lineWidth = 1.5 * s; ctx.stroke();
+  ctx.fillStyle = 'rgba(214,42,47,.35)'; ctx.beginPath(); ctx.arc(r - 22 * s, y + 23 * s, 13 * s, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = C.red; ctx.beginPath(); ctx.arc(r - 22 * s, y + 23 * s, 7 * s, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'right'; ctx.fillText(text, r - 42 * s, y + 31 * s);
+  return kw;
+}
+
+function nightCover(ctx, W, H, o) {
+  const s = unit(W, H), wide = isWide(W, H);
+  ctx.direction = 'rtl';
+  duotone(ctx, o, 0, 0, W, H);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, 'rgba(5,14,9,.6)'); g.addColorStop(0.28, 'rgba(5,14,9,0)'); g.addColorStop(0.6, 'rgba(5,14,9,.2)'); g.addColorStop(1, 'rgba(5,14,9,.9)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  nightHeader(ctx, o, W - 56 * s, 92 * s, s);
+  // panel content, measured first so the panel hugs it
+  const gw = wide ? W * 0.46 : W - 112 * s;
+  const gx = wide ? W - 56 * s - gw : 56 * s;
+  const inner = gw - 80 * s;
+  const t = fitWrap(ctx, o.title || '', 800, (wide ? 50 : 56) * s, 32 * s, inner, 3);
+  const tlh = t.size * 1.42;
+  ctx.font = f(400, 26 * s);
+  const sum = o.summary ? wrap(ctx, o.summary, inner, wide ? 4 : 3) : [];
+  const head = o.typeLabel || o.dateLabel ? 46 * s + 44 * s : 0;
+  // Same steps as the drawing below: last title baseline, then the summary.
+  const titleEnd = head + t.size * 0.9 + t.lines.length * tlh;
+  const lastBase = sum.length ? titleEnd + 46 * s + (sum.length - 1) * 42 * s : titleEnd - tlh;
+  const gh = 40 * s + lastBase + 40 * s;
+  const footH = contact(o).length ? 90 * s : 40 * s;
+  const gy = wide ? Math.max(170 * s, (H - gh) / 2 + 30 * s) : H - footH - gh;
+  glass(ctx, o, W, H, gx, gy, gw, gh, 32 * s, s);
+  const r = gx + gw - 40 * s;
+  let y = gy + 40 * s;
+  if (head) {
+    let badgeW = 0;
+    if (o.typeLabel) badgeW = liveBadge(ctx, o.typeLabel, r, y, s, inner * 0.6);
+    if (o.dateLabel) { ctx.font = f(600, 22 * s); ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.textAlign = 'left'; ctx.fillText(clip(ctx, o.dateLabel, inner - badgeW - 20 * s), gx + 40 * s, y + 31 * s); }
+    y += head;
+  }
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'right'; ctx.font = f(800, t.size);
+  y = drawLines(ctx, t.lines, r, y + t.size * 0.9, tlh);
+  if (sum.length) {
+    ctx.fillStyle = C.gold; ctx.fillRect(r - 90 * s, y - 8 * s, 90 * s, 4 * s);
+    ctx.font = f(400, 26 * s); ctx.fillStyle = 'rgba(255,255,255,.84)';
+    drawLines(ctx, sum, r, y + 46 * s, 42 * s);
+  }
+  nightFooter(ctx, o, W, H, s, W - 60 * s, 60 * s);
+}
+
+function nightCard(ctx, W, H, o) {
+  const s = unit(W, H), wide = isWide(W, H), m = 64 * s;
+  ctx.direction = 'rtl';
+  ctx.fillStyle = '#0b1c13'; ctx.fillRect(0, 0, W, H);
+  if (o.photo) { ctx.save(); ctx.filter = 'blur(34px) brightness(.4) saturate(1.3)'; photoIn(ctx, o, -60 * s, -60 * s, W + 120 * s, H + 120 * s); ctx.restore(); }
+  ctx.fillStyle = 'rgba(5,14,9,.45)'; ctx.fillRect(0, 0, W, H);
+  const r = W - m, maxW = W - m * 2;
+  let y = 70 * s;
+  ctx.textAlign = 'right'; ctx.font = f(600, 24 * s); ctx.fillStyle = C.gold; ctx.fillText(o.kicker || 'التفاصيل', r, y + 20 * s);
+  y += 30 * s;
+  if (o.title) {
+    const t = fitWrap(ctx, o.title, 800, 50 * s, 30 * s, maxW, 2);
+    ctx.fillStyle = '#fff'; ctx.font = f(800, t.size);
+    y = drawLines(ctx, t.lines, r, y + t.size * 1.1, t.size * 1.42) + 10 * s;
+  }
+  const names = (o.names || []).filter(Boolean);
+  const d = dateParts(o.dateLabel);
+  const stats = [[d.day ? bigDay(d.day) : d.rest, d.day ? d.rest : 'التاريخ'], [o.typeLabel, 'النوع'], [names.length ? String(names.length) : '', 'المشاركون']].filter(([v]) => v);
+  if (stats.length) {
+    const gap = 20 * s, sw = (maxW - gap * (stats.length - 1)) / stats.length, sh = 140 * s;
+    stats.forEach(([big, small], i) => {
+      const x = r - (i + 1) * sw - i * gap;
+      glass(ctx, o, W, H, x, y, sw, sh, 24 * s, s);
+      const bf = fitWrap(ctx, big, 800, 50 * s, 22 * s, sw - 52 * s, 1);
+      ctx.font = f(800, bf.size); ctx.fillStyle = '#fff'; ctx.textAlign = 'right'; ctx.fillText(bf.lines[0] || '', x + sw - 26 * s, y + 72 * s);
+      ctx.font = f(600, 21 * s); ctx.fillStyle = C.gold; ctx.fillText(small, x + sw - 26 * s, y + 112 * s);
+    });
+    y += sh + 50 * s;
+  }
+  if (names.length) {
+    ctx.textAlign = 'right'; ctx.font = f(600, 23 * s); ctx.fillStyle = C.gold; ctx.fillText('فريق الاستجابة', r, y);
+    y = chips(ctx, names, r, y + 22 * s, maxW, s, { bg: 'rgba(255,255,255,.1)', stroke: 'rgba(255,255,255,.25)', fg: '#fff', accent: C.red }) + 34 * s;
+  }
+  if (o.body) {
+    const bh = H - 130 * s - y;
+    if (bh > 100 * s) {
+      glass(ctx, o, W, H, m - 8 * s, y, maxW + 16 * s, bh, 28 * s, s);
+      ctx.font = f(400, 26 * s); ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.textAlign = 'right';
+      const lh = 44 * s, n = Math.max(1, Math.floor((bh - 50 * s) / lh));
+      drawLines(ctx, wrap(ctx, o.body, maxW - 64 * s, n), r - 32 * s, y + 58 * s, lh, 18 * s);
+    }
+  }
+  logoDisc(ctx, o.logo, r - 32 * s, H - 66 * s, 32 * s, C.gold);
+  ctx.textAlign = 'right'; ctx.font = f(800, 24 * s); ctx.fillStyle = '#fff'; if (o.line3 || o.line1) ctx.fillText(o.line3 || o.line1, r - 86 * s, H - 58 * s);
+  if (o.instagramHandle || o.phone) { ctx.font = f(700, 22 * s); ctx.fillStyle = C.gold; ltr(ctx, o.instagramHandle || o.phone, m, H - 58 * s, 'left'); }
+}
+
+/* =================================================================== */
+/* 4. Heritage - cream paper, star pattern, mihrab arch, gold ornaments  */
+/* =================================================================== */
+
+function arch(ctx, x, y, w, h, radius = w / 2) {
+  const r = Math.min(radius, w / 2, h);
+  ctx.beginPath();
+  ctx.moveTo(x, y + h); ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + w / 2, y - r * 0.18);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h); ctx.closePath();
+}
+function ornament(ctx, cx, y, w, s) {
+  ctx.strokeStyle = C.gold; ctx.lineWidth = 2 * s;
+  ctx.beginPath(); ctx.moveTo(cx - w / 2, y); ctx.lineTo(cx - 22 * s, y); ctx.moveTo(cx + 22 * s, y); ctx.lineTo(cx + w / 2, y); ctx.stroke();
+  ctx.fillStyle = C.gold; star8(ctx, cx, y, 13 * s); ctx.fill();
+}
+function archPhoto(ctx, o, ax, ay, aw, ah, s) {
+  arch(ctx, ax - 16 * s, ay - 10 * s, aw + 32 * s, ah + 26 * s); ctx.fillStyle = C.deep; ctx.fill();
+  arch(ctx, ax - 6 * s, ay - 2 * s, aw + 12 * s, ah + 12 * s); ctx.strokeStyle = C.gold; ctx.lineWidth = 3 * s; ctx.stroke();
+  ctx.save(); arch(ctx, ax, ay, aw, ah); ctx.clip(); photoIn(ctx, o, ax, ay - aw * 0.1, aw, ah + aw * 0.1); ctx.restore();
+}
+function heritageText(ctx, o, cx, y, maxW, s, bottom) {
+  ctx.textAlign = 'center';
+  const meta = [o.typeLabel, o.dateLabel].filter(Boolean).join('  ·  ');
+  if (meta) { ctx.font = f(700, 24 * s); ctx.fillStyle = C.red; ctx.fillText(clip(ctx, meta, maxW), cx, y); y += 30 * s; }
+  const t = fitWrap(ctx, o.title || '', 800, 56 * s, 30 * s, maxW, 3);
+  ctx.font = f(800, t.size); ctx.fillStyle = C.deep;
+  y = drawLines(ctx, t.lines, cx, y + t.size * 1.15, t.size * 1.4);
+  if (o.summary && bottom - y > 80 * s) {
+    ctx.font = f(400, 24 * s); ctx.fillStyle = '#5b5444';
+    const n = Math.min(2, Math.floor((bottom - y - 50 * s) / (38 * s)));
+    if (n > 0) y = drawLines(ctx, wrap(ctx, o.summary, maxW, n), cx, y + 12 * s, 38 * s);
+  }
+  if (y + 6 * s < bottom) ornament(ctx, cx, y + 6 * s, Math.min(360 * s, maxW), s);
+}
+
+function heritageCover(ctx, W, H, o) {
+  const s = unit(W, H), wide = isWide(W, H);
+  ctx.direction = 'rtl';
+  ctx.fillStyle = C.cream; ctx.fillRect(0, 0, W, H);
+  starPattern(ctx, 0, 0, W, H, 120 * s, 'rgba(31,138,59,.08)');
+  const foot = () => {
+    if (!contact(o).length) return;
+    ctx.font = f(600, 23 * s); ctx.fillStyle = '#5b5444';
+    ltr(ctx, contact(o).join('   |   '), wide ? W * 0.72 : W / 2, H - 40 * s, 'center');
+  };
+  if (wide) {
+    const aw = H * 0.62, ah = H - 200 * s, ax = 90 * s, ay = 150 * s;
+    archPhoto(ctx, o, ax, ay, aw, ah, s);
+    const cx = W * 0.72, maxW = W * 0.46;
+    logoDisc(ctx, o.logo, cx, 120 * s, 50 * s, C.gold);
+    ctx.textAlign = 'center'; ctx.font = f(800, 26 * s); ctx.fillStyle = C.deep; if (o.line1) ctx.fillText(o.line1, cx, 214 * s);
+    ctx.font = f(400, 21 * s); ctx.fillStyle = '#7a6a45'; if (o.line3) ctx.fillText(o.line3, cx, 248 * s);
+    heritageText(ctx, o, cx, 340 * s, maxW, s, H - 110 * s);
+    foot();
+    return;
+  }
+  ctx.textAlign = 'center'; ctx.font = f(800, 26 * s); ctx.fillStyle = C.deep; if (o.line1) ctx.fillText(o.line1, W / 2, 84 * s);
+  ctx.font = f(400, 22 * s); ctx.fillStyle = '#7a6a45'; if (o.line3) ctx.fillText(o.line3, W / 2, 122 * s);
+  const tall = H / W > 1.1;
+  const aw = W - (tall ? 260 : 420) * s, ax = (W - aw) / 2, ay = tall ? 290 * s : 270 * s, ah = H * (tall ? 0.41 : 0.32);
+  archPhoto(ctx, o, ax, ay, aw, ah, s);
+  logoDisc(ctx, o.logo, W / 2, ay + ah + 20 * s, 48 * s, C.gold);
+  heritageText(ctx, o, W / 2, ay + ah + 116 * s, W - 200 * s, s, H - 90 * s);
+  foot();
+}
+
+function heritageCard(ctx, W, H, o) {
+  const s = unit(W, H), wide = isWide(W, H);
+  ctx.direction = 'rtl';
+  ctx.fillStyle = C.cream; ctx.fillRect(0, 0, W, H);
+  starPattern(ctx, 0, 0, W, H, 120 * s, 'rgba(31,138,59,.07)');
+  ctx.strokeStyle = C.gold; ctx.lineWidth = 3 * s; ctx.strokeRect(36 * s, 36 * s, W - 72 * s, H - 72 * s);
+  ctx.lineWidth = 1 * s; ctx.strokeRect(48 * s, 48 * s, W - 96 * s, H - 96 * s);
+  const cx = W / 2, side = wide ? 160 * s : 110 * s;
+  const aw = W - side * 2, ay = (wide ? 150 : 150) * s;
+  const ah = wide ? 200 * s : 290 * s;
+  const ar = wide ? 120 * s : 200 * s;
+  ctx.fillStyle = C.deep; arch(ctx, side, ay, aw, ah, ar); ctx.fill();
+  ctx.save(); arch(ctx, side, ay, aw, ah, ar); ctx.clip(); starPattern(ctx, side, ay - aw * 0.2, aw, ah + aw * 0.2, 90 * s, 'rgba(201,164,92,.22)'); ctx.restore();
+  ctx.textAlign = 'center';
+  const meta = [o.typeLabel, o.dateLabel].filter(Boolean).join('  ·  ');
+  const topY = wide ? ay + 30 * s : ay + 70 * s;
+  if (meta) { ctx.font = f(700, 24 * s); ctx.fillStyle = C.gold; ctx.fillText(clip(ctx, meta, aw - 200 * s), cx, topY); }
+  if (o.title) {
+    const t = fitWrap(ctx, o.title, 800, (wide ? 44 : 50) * s, 28 * s, aw - 160 * s, 2);
+    ctx.font = f(800, t.size); ctx.fillStyle = '#fff';
+    drawLines(ctx, t.lines, cx, topY + t.size * 1.6, t.size * 1.35);
+  }
+  let y = ay + ah + 56 * s;
+  const maxW = W - 260 * s, r = W - 130 * s;
+  const names = (o.names || []).filter(Boolean);
+  if (names.length) {
+    ornament(ctx, cx, y, 300 * s, s); y += 56 * s;
+    ctx.textAlign = 'center'; ctx.font = f(800, 25 * s); ctx.fillStyle = C.deep; ctx.fillText('المشاركون', cx, y);
+    y = nameColumns(ctx, names, r, y + 6 * s, maxW, wide ? 4 : 3, s, { center: true, fg: '#3d3a30', weight: 600 }) + 20 * s;
+  }
+  ornament(ctx, cx, y, 300 * s, s); y += 30 * s;
+  if (o.body) {
+    ctx.font = f(400, 27 * s); ctx.fillStyle = '#2f2c24'; ctx.textAlign = 'right';
+    const lh = 46 * s, bottom = H - 170 * s, n = Math.floor((bottom - y) / lh);
+    if (n > 0) drawLines(ctx, wrap(ctx, o.body, maxW, n), r, y + 36 * s, lh, 18 * s);
+  }
+  logoDisc(ctx, o.logo, cx, H - 130 * s, 36 * s, C.gold);
+  ctx.textAlign = 'center'; ctx.font = f(800, 22 * s); ctx.fillStyle = C.deep; if (o.line3 || o.line1) ctx.fillText(o.line3 || o.line1, cx, H - 68 * s);
+}
+
+/* ------------------------------------------------------------------ registry */
+
+// Every design gets its dates with English digits.
+const prep = (draw) => (ctx, W, H, o) => draw(ctx, W, H, { ...o, dateLabel: latinDigits(o.dateLabel) });
+
+export const DESIGNS = [
+  { key: 'editorial', title: 'تحريري', text: 'صورة كاملة ولوح داكن مائل بحافة حمراء وعنوان كبير', swatch: ['#0c1f15', '#d62a2f'], cover: prep(editorialCover), card: prep(editorialCard) },
+  { key: 'minimal', title: 'بسيط', text: 'خلفية ورقية هادئة وصورة بزوايا مستديرة وبطاقة تاريخ', swatch: ['#f5f4ef', '#1f8a3b'], cover: prep(minimalCover), card: prep(minimalCard) },
+  { key: 'night', title: 'زجاجي ليلي', text: 'صورة بلون أخضر ولوح زجاجي ولمسات ذهبية', swatch: ['#123524', '#c9a45c'], cover: prep(nightCover), card: prep(nightCard) },
+  { key: 'heritage', title: 'تراثي', text: 'زخرفة إسلامية وصورة داخل محراب وزخارف ذهبية', swatch: ['#f7f2e8', '#0d3b22'], cover: prep(heritageCover), card: prep(heritageCard) },
+];
+export const designByKey = (key) => DESIGNS.find((d) => d.key === key);
+
+// Remembers the last design picked, per browser.
+const STORE = 'risala.design';
+export const savedDesign = () => {
+  let key = '';
+  try { key = localStorage.getItem(STORE) || ''; } catch { /* storage unavailable */ }
+  return designByKey(key) ? key : 'classic';
+};
+export const saveDesign = (key) => { try { localStorage.setItem(STORE, key); } catch { /* private mode */ } };
+
+// Font weights the designs use; load them before drawing.
+export const loadDesignFonts = () => Promise.all([400, 600, 700, 800].map((w) => document.fonts.load(`${w} 40px "Cairo"`, 'نشاط 05')));

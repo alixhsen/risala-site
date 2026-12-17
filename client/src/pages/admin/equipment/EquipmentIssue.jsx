@@ -7,10 +7,10 @@ import { useDialog } from '../../../components/admin/Dialog.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../../components/admin/AdminPage.jsx';
 import { IconButton, EmptyPanel } from '../../../components/admin/DataPage.jsx';
 import { MemberPicker, CustodyAlert, StatusBadge, ItemPicker, itemSpec, openVoucher } from '../../../components/admin/EquipmentParts.jsx';
-import { api } from '../../../lib/api.js';
+import { api, todayIso } from '../../../lib/api.js';
 import { isActiveMember, memberNo, MEMBER_STATUS } from '../../../lib/equipment.js';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayIso;
 const blankRow = () => ({ key: Math.random().toString(36).slice(2), type_id: '', inventory_id: '', size: '', serial_number: '', quantity: 1 });
 
 export default function EquipmentIssue() {

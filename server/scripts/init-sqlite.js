@@ -16,6 +16,7 @@ const path = require('path');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { DatabaseSync } = require('node:sqlite');
+const { migrateTables } = require('../src/migrations');
 
 const DB_PATH = path.join(__dirname, '..', 'data', 'risala.db');
 const SCHEMA_PATH = path.join(__dirname, '..', '..', 'database', 'schema.sqlite.sql');
@@ -202,6 +203,8 @@ function migrateColumns(db) {
   addColumnIfMissing(db, 'BloodDonors', 'discarded', 'discarded INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing(db, 'ServiceLogs', 'title', 'title TEXT');
   addColumnIfMissing(db, 'ServiceLogs', 'cover_url', 'cover_url TEXT');
+  addColumnIfMissing(db, 'ServiceTypes', 'color', 'color TEXT');
+  addColumnIfMissing(db, 'Users', 'password_changed_at', 'password_changed_at TEXT');
   addColumnIfMissing(db, 'EquipmentTypes', 'tracks_stock', 'tracks_stock INTEGER NOT NULL DEFAULT 1');
   addColumnIfMissing(db, 'TeamMembers', 'member_status',
     "member_status TEXT NOT NULL DEFAULT 'active' CHECK (member_status IN ('active','suspended','withdrawn','dismissed','inactive'))");
@@ -231,6 +234,7 @@ function main() {
   db.exec(schema);
   migrateColumns(db);
   migrateServiceLogMembers(db);
+  migrateTables(db);
   console.log(`Schema ready at ${DB_PATH}`);
 
   if (!fs.existsSync(EXPORT_PATH)) {
@@ -239,8 +243,14 @@ function main() {
     const dump = JSON.parse(fs.readFileSync(EXPORT_PATH, 'utf8'));
 
     for (const table of IMPORT_ORDER) {
-      const rows = dump[table] || [];
+      let rows = dump[table] || [];
       if (!rows.length) continue;
+      // Older exports name a donation's item by DonationItemTypes id; it is
+      // now stored as text.
+      if (table === 'CommunityDonations' && 'item_type_id' in rows[0]) {
+        const names = new Map(db.prepare('SELECT id, name FROM DonationItemTypes').all().map((t) => [t.id, t.name]));
+        rows = rows.map(({ item_type_id, ...r }) => ({ ...r, item_name: names.get(item_type_id) || 'غير محدّد' }));
+      }
       const already = db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
       if (already > 0) {
         console.log(`${table}: already has ${already} row(s), skipping import.`);

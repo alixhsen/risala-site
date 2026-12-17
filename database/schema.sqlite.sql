@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS Users (
   role          TEXT NOT NULL CHECK (role IN ('admin','editor')),
   active        INTEGER NOT NULL DEFAULT 1,
   created_at    TEXT NOT NULL DEFAULT (datetime('now')),
-  permissions   TEXT
+  permissions   TEXT,
+  password_changed_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS Settings (
@@ -177,6 +178,7 @@ CREATE TABLE IF NOT EXISTS LoanedItems (
 CREATE TABLE IF NOT EXISTS ServiceTypes (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   name       TEXT NOT NULL UNIQUE,
+  color      TEXT,
   sort_order INTEGER NOT NULL DEFAULT 0,
   active     INTEGER NOT NULL DEFAULT 1
 );
@@ -299,17 +301,29 @@ CREATE TABLE IF NOT EXISTS DonationItemTypes (
   expiry_date TEXT
 );
 
+-- The item is typed freely (suggested from DonationItemTypes) and does not
+-- change any stock; stock is adjusted by hand, see DonationItemStockLog.
 CREATE TABLE IF NOT EXISTS CommunityDonations (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
-  item_type_id   INTEGER NOT NULL REFERENCES DonationItemTypes(id),
+  item_name      TEXT NOT NULL,
   item_detail    TEXT,
+  quantity       INTEGER NOT NULL DEFAULT 1,
   team_member_id INTEGER REFERENCES TeamMembers(id),
   recipient_name TEXT,
   donation_date  TEXT NOT NULL,
   notes          TEXT,
   created_by     INTEGER REFERENCES Users(id),
-  created_at     TEXT NOT NULL DEFAULT (datetime('now')),
-  quantity       INTEGER NOT NULL DEFAULT 1
+  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS DonationItemStockLog (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_type_id   INTEGER NOT NULL REFERENCES DonationItemTypes(id) ON DELETE CASCADE,
+  change         INTEGER NOT NULL,
+  quantity_after INTEGER NOT NULL,
+  reason         TEXT,
+  created_by     INTEGER REFERENCES Users(id),
+  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 -- ---------------------------------------------------------------------------

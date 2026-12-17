@@ -6,10 +6,10 @@ import { useDialog } from '../../../components/admin/Dialog.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../../components/admin/AdminPage.jsx';
 import { StatTiles, FilterBar, IconButton, EmptyPanel } from '../../../components/admin/DataPage.jsx';
 import { Modal, useEqAccess } from '../../../components/admin/EquipmentParts.jsx';
-import { api } from '../../../lib/api.js';
+import { api, todayIso } from '../../../lib/api.js';
 
 const EMPTY = { name: '', category: '', description: '', sizes: '', tracks_serial: false, tracks_stock: false, min_stock: '', active: true };
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayIso;
 
 export default function EquipmentTypes() {
   const admin = useAdmin();

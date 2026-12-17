@@ -41,6 +41,14 @@ export async function uploadImage(fileOrBlob, filename = 'image.jpg') {
   return url;
 }
 
+// Uploads an invoice/receipt (PDF or image) and returns its URL.
+export async function uploadDocument(file) {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const { url } = await api('/admin/upload-document', { method: 'POST', form });
+  return url;
+}
+
 // Routes an image or video file to the right upload endpoint and returns
 // { url, kind } ready to store on a post's media list.
 export async function uploadMedia(file) {
@@ -73,23 +81,36 @@ export const STATUS = {
   published: 'منشور',
 };
 
-export const formatDate = (value) => {
-  if (!value) return '';
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('ar-LB', { year: 'numeric', month: 'long', day: 'numeric' });
+// A YYYY-MM-DD string for a Date in the user's own timezone (not UTC, which
+// is still "yesterday" in Lebanon until 02:00/03:00).
+export const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const todayIso = () => isoDate(new Date());
+
+// A whole number from the URL within [min, max], else the fallback - so a
+// hand-edited ?month=13 or ?year=abc can't break a report page.
+export const urlInt = (value, min, max, fallback) => {
+  const n = Number(value);
+  return value != null && value !== '' && Number.isInteger(n) && n >= min && n <= max ? n : fallback;
 };
 
-export const formatWeekday = (value) => {
+// The server sends SQLite timestamps as "YYYY-MM-DD HH:MM:SS" in UTC with no
+// zone marker; mark them as UTC so the browser converts them to local time.
+// A bare YYYY-MM-DD is read as a calendar day, the same everywhere.
+const toDate = (value) => {
+  const s = String(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return new Date(`${s}T12:00:00`);
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(s)) return new Date(`${s.replace(' ', 'T')}Z`);
+  return new Date(value);
+};
+const fmt = (value, options) => {
   if (!value) return '';
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('ar-LB', { weekday: 'long' });
+  const d = toDate(value);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('ar-LB', { numberingSystem: 'latn', ...options });
 };
 
-export const formatDayMonth = (value) => {
-  if (!value) return '';
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('ar-LB', { day: 'numeric', month: 'long' });
-};
+export const formatDate = (value) => fmt(value, { year: 'numeric', month: 'long', day: 'numeric' });
+export const formatWeekday = (value) => fmt(value, { weekday: 'long' });
+export const formatDayMonth = (value) => fmt(value, { day: 'numeric', month: 'long' });
 
 // A shift's start/end time comes back as a full ISO datetime
 // ("1970-01-01T20:30:00.000Z") since it's stored as a TIME-only column -

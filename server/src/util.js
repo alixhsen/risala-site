@@ -18,14 +18,32 @@ const httpUrl = (v) => {
   return s && /^https?:\/\//i.test(s) ? s : '';
 };
 
+// A real calendar date: 2025-13-45 or 2025-02-30 is refused, since SQLite's
+// date functions return NULL for it and the row would silently drop out of
+// every monthly report.
 const dateOnly = (v) => {
   const s = str(v, 10);
-  return s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? s : null;
 };
+
+// Today's date (YYYY-MM-DD) in the association's own timezone, not UTC - so a
+// service logged at 01:30 on 1 June is dated 1 June, not 31 May. APP_TZ can
+// override the default.
+const APP_TZ = process.env.APP_TZ || 'Asia/Beirut';
+const localToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: APP_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const localMonth = () => localToday().slice(0, 7);
 
 const timeOnly = (v) => {
   const s = str(v, 5);
-  return s && /^\d{2}:\d{2}$/.test(s) ? s : null;
+  return s && /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? s : null;
+};
+
+// A positive integer id, or null (Number(null) is 0, Number('') is 0).
+const posId = (v) => {
+  const n = Number(v);
+  return v !== null && v !== '' && Number.isInteger(n) && n > 0 ? n : null;
 };
 
 // Whole-years-old as of today, computed in UTC so the server's local
@@ -54,4 +72,4 @@ const intList = (v) => {
   return [...new Set(ids)];
 };
 
-module.exports = { wrap, str, uploadUrl, httpUrl, dateOnly, timeOnly, isAdult, idParam, intList };
+module.exports = { wrap, str, uploadUrl, httpUrl, dateOnly, timeOnly, isAdult, idParam, intList, posId, localToday, localMonth };

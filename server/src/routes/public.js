@@ -2,7 +2,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { query } = require('../db');
-const { wrap, str, dateOnly, isAdult, idParam } = require('../util');
+const { wrap, str, dateOnly, isAdult, idParam, localToday } = require('../util');
 
 const router = express.Router();
 
@@ -85,7 +85,7 @@ router.get('/posts/:id', wrap(async (req, res) => {
   const paramedics = await query(
     `SELECT tm.id, tm.name, tm.role_title, tm.photo_url
      FROM dbo.PostParamedics pp JOIN dbo.TeamMembers tm ON tm.id = pp.team_member_id
-     WHERE pp.post_id = @id ORDER BY tm.sort_order, tm.id`,
+     WHERE pp.post_id = @id AND tm.visible = 1 ORDER BY tm.sort_order, tm.id`,
     { id }
   );
   res.json({ ...rows[0], images, paramedics });
@@ -106,8 +106,9 @@ router.get('/shifts', wrap(async (req, res) => {
   // this week's Monday.
   const shifts = await query(
     `SELECT id, shift_date, start_time, end_time FROM dbo.Shifts
-     WHERE shift_date >= date('now', 'weekday 0', '-6 days') AND shift_date <= date('now', 'weekday 0')
-     ORDER BY shift_date, start_time`
+     WHERE shift_date >= date(@today, 'weekday 0', '-6 days') AND shift_date <= date(@today, 'weekday 0')
+     ORDER BY shift_date, start_time`,
+    { today: localToday() }
   );
   const members = shifts.length
     ? await query(`
@@ -161,9 +162,9 @@ const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 router.get('/blood-stats', wrap(async (req, res) => {
   const byType = await query(`
     SELECT blood_type,
-      SUM(CASE WHEN active = 1 AND discarded = 0 AND (last_donation_date IS NULL OR date(last_donation_date) <= date('now', '-6 months')) THEN 1 ELSE 0 END) AS available,
+      SUM(CASE WHEN active = 1 AND discarded = 0 AND (last_donation_date IS NULL OR date(last_donation_date) <= date(@today, '-6 months')) THEN 1 ELSE 0 END) AS available,
       COUNT(*) AS total
-    FROM dbo.BloodDonors GROUP BY blood_type`);
+    FROM dbo.BloodDonors GROUP BY blood_type`, { today: localToday() });
   const [{ total_donations }] = await query('SELECT COUNT(*) AS total_donations FROM dbo.BloodDonations');
   const counts = Object.fromEntries(BLOOD_TYPES.map((t) => [t, { available: 0, total: 0 }]));
   for (const row of byType) counts[row.blood_type] = { available: row.available, total: row.total };

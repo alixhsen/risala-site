@@ -2,11 +2,13 @@ import { useDialog } from '../../components/admin/Dialog.jsx';
 import { useState } from 'react';
 import { Camera, Eye, EyeOff, Trash2, UploadCloud, Images } from 'lucide-react';
 import { useLoad } from '../../App.jsx';
+import { useAdmin } from '../../components/AdminLayout.jsx';
 import { api } from '../../lib/api.js';
 import { AdminHead, FormSection } from '../../components/admin/AdminPage.jsx';
 
 export default function GalleryAdmin() {
   const { confirm, notify } = useDialog();
+  const { isAdmin } = useAdmin();
   const { data, error, reload } = useLoad('/admin/gallery', []);
   const [album, setAlbum] = useState('');
   const [drag, setDrag] = useState(false);
@@ -17,7 +19,7 @@ export default function GalleryAdmin() {
 
   async function upload(files) {
     const list = [...files];
-    if (!list.length) return;
+    if (!list.length || state.busy) return;
     const form = new FormData();
     list.forEach((f) => form.append('images', f));
     form.append('album', album);
@@ -51,7 +53,8 @@ export default function GalleryAdmin() {
         subtitle={`${data.length} صورة · ${visible} ظاهرة للزوار · ${albums.length} ألبوم`}
       />
 
-      <FormSection icon={UploadCloud} title="رفع صور جديدة" help="اختر الألبوم أولاً، ثم اسحب الصور إلى المربع أو اختر من جهازك (حتى 30 صورة).">
+      {!isAdmin && <p className="muted">عرض فقط: رفع الصور وتعديلها وحذفها للمدير.</p>}
+      {isAdmin && <FormSection icon={UploadCloud} title="رفع صور جديدة" help="اختر الألبوم أولاً، ثم اسحب الصور إلى المربع أو اختر من جهازك (حتى 30 صورة).">
         <div className="gal-upload">
           <label className="field">
             <span>الألبوم (اختياري)</span>
@@ -77,7 +80,7 @@ export default function GalleryAdmin() {
           </label>
         </div>
         {state.error && <p className="error" role="alert">{state.error}</p>}
-      </FormSection>
+      </FormSection>}
 
       {error && <p className="error">{error}</p>}
 
@@ -99,22 +102,23 @@ export default function GalleryAdmin() {
                   {img.visible ? <Eye size={13} aria-hidden="true" /> : <EyeOff size={13} aria-hidden="true" />}
                   {img.visible ? 'ظاهرة' : 'مخفية'}
                 </span>
-                <div className="gal-tools">
+                {isAdmin && <div className="gal-tools">
                   <button type="button" onClick={() => update(img, { visible: !img.visible })} aria-label={img.visible ? 'إخفاء الصورة' : 'إظهار الصورة'}>
                     {img.visible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                   </button>
                   <button type="button" className="danger" onClick={() => remove(img)} aria-label="حذف الصورة">
                     <Trash2 size={16} aria-hidden="true" />
                   </button>
-                </div>
+                </div>}
               </div>
               <div className="gal-meta">
                 <input
+                  readOnly={!isAdmin}
                   defaultValue={img.caption || ''}
                   placeholder="أضف تعليقاً…"
                   maxLength={200}
                   aria-label="تعليق الصورة"
-                  onBlur={(e) => e.target.value !== (img.caption || '') && update(img, { caption: e.target.value })}
+                  onBlur={(e) => isAdmin && e.target.value !== (img.caption || '') && update(img, { caption: e.target.value })}
                 />
                 {img.album && <span className="gal-album"><Images size={12} aria-hidden="true" /> {img.album}</span>}
               </div>

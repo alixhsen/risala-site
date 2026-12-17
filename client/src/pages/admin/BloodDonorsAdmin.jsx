@@ -4,17 +4,18 @@ import { Pencil, Trash2, Plus, Droplet, Check, X, FileSpreadsheet, HeartHandshak
 import { useLoad } from '../../App.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
 import { StatTiles, FilterBar, ChipFilter, EmptyPanel, IconButton } from '../../components/admin/DataPage.jsx';
-import { api, formatDate } from '../../lib/api.js';
+import { api, formatDate, todayIso } from '../../lib/api.js';
 import { toCsv, downloadCsv } from '../../lib/csv.js';
+import { useAdmin } from '../../components/AdminLayout.jsx';
 
 const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const EMPTY = { name: '', phone: '', blood_type: '', birth_date: '', area: '', notes: '' };
-const TODAY = new Date().toISOString().slice(0, 10);
 
 // Public self-registered blood donors. Staff search this list by blood type
 // when a need comes in, then mark whoever actually gave blood so they drop
 // out of the "available" list for six months.
 export default function BloodDonorsAdmin() {
+  const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
   const { data, error, reload } = useLoad('/admin/blood-donors', []);
   const [form, setForm] = useState(null);
@@ -56,7 +57,7 @@ export default function BloodDonorsAdmin() {
       { label: 'الحالة', value: (d) => (d.discarded ? 'دون السن القانونية' : d.active ? (d.available ? 'متاح' : 'ضمن فترة الانتظار') : 'معطّل') },
       { label: 'ملاحظات', value: 'notes' },
     ];
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = todayIso();
     downloadCsv(`متبرعو-الدم-${stamp}`, toCsv(columns, rows));
   }
 
@@ -137,7 +138,7 @@ export default function BloodDonorsAdmin() {
                 </select>
               </label>
               <label className="field"><span>تاريخ الميلاد</span>
-                <input type="date" max={TODAY} value={form.birth_date || ''} onChange={(e) => set({ birth_date: e.target.value })} />
+                <input type="date" max={todayIso()} value={form.birth_date || ''} onChange={(e) => set({ birth_date: e.target.value })} />
               </label>
             </div>
             <div className="field-row">
@@ -189,7 +190,7 @@ export default function BloodDonorsAdmin() {
                     <IconButton icon={HeartHandshake} label="تسجيل تبرّع اليوم" onClick={() => markDonated(d)} disabled={!d.active || d.discarded} />
                     <IconButton icon={Power} label={d.active ? 'تعطيل' : 'تفعيل'} onClick={() => toggleActive(d)} />
                     <IconButton icon={Pencil} label="تعديل" onClick={() => { setFormError(''); setForm(d); }} />
-                    <IconButton icon={Trash2} label="حذف" tone="danger" onClick={() => remove(d)} />
+                    {isAdmin && <IconButton icon={Trash2} label="حذف" tone="danger" onClick={() => remove(d)} />}
                   </td>
                 </tr>
               ))}

@@ -7,9 +7,9 @@ const fs = require('fs');
 const crypto = require('crypto');
 const multer = require('multer');
 const bcrypt = require('bcryptjs');
-const { query } = require('../db');
-const { adminOnly, requireModule } = require('../auth');
-const { wrap, str, uploadUrl, httpUrl, dateOnly, timeOnly, isAdult, idParam, intList } = require('../util');
+const { query, transaction } = require('../db');
+const { adminOnly, requireModule, requireModuleRW, hasModule, signToken, setSessionCookie } = require('../auth');
+const { wrap, str, uploadUrl, httpUrl, dateOnly, timeOnly, isAdult, idParam, intList, posId, localToday, localMonth } = require('../util');
 const { listTemplates } = require('../documentTemplates');
 const { renderDocx } = require('../docTemplates');
 
@@ -31,9 +31,35 @@ const upload = multer({
   },
 });
 
-router.post('/upload', upload.single('image'), (req, res) => {
+// Uploading needs at least one admin page (every page with an image field is
+// one); videos only go into posts and the gallery.
+const canUpload = (req, res, next) => (req.user.role === 'admin' || req.user.permissions.length
+  ? next() : res.status(403).json({ error: 'ليست لديك صلاحية رفع الملفات' }));
+const canUploadVideo = requireModule(['posts', 'gallery']);
+
+router.post('/upload', canUpload, upload.single('image'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'لم يتم اختيار صورة' });
   res.status(201).json({ url: `/uploads/${req.file.filename}`, kind: 'image' });
+});
+
+// Invoices and receipts: a PDF or a photo of the paper. Only the pages that
+// keep invoices may upload them.
+const DOC_EXT = { ...IMAGE_EXT, 'application/pdf': '.pdf' };
+const uploadDocument = multer({
+  storage: multer.diskStorage({
+    destination: UPLOAD_DIR,
+    filename: (req, file, cb) => cb(null, crypto.randomBytes(12).toString('hex') + DOC_EXT[file.mimetype]),
+  }),
+  limits: { fileSize: 15 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => {
+    if (DOC_EXT[file.mimetype]) cb(null, true);
+    else cb(Object.assign(new Error('الملف يجب أن يكون PDF أو صورة JPG أو PNG أو WEBP'), { status: 400 }));
+  },
+});
+
+router.post('/upload-document', requireModule(['ambulance-finance']), uploadDocument.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'لم يتم اختيار ملف' });
+  res.status(201).json({ url: `/uploads/${req.file.filename}`, kind: req.file.mimetype === 'application/pdf' ? 'pdf' : 'image' });
 });
 
 // Mission sub-media can also be a short video clip, which needs its own
@@ -51,7 +77,7 @@ const uploadVideo = multer({
   },
 });
 
-router.post('/upload-video', uploadVideo.single('video'), (req, res) => {
+router.post('/upload-video', canUploadVideo, uploadVideo.single('video'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'لم يتم اختيار فيديو' });
   res.status(201).json({ url: `/uploads/${req.file.filename}`, kind: 'video' });
 });
@@ -64,34 +90,44 @@ router.post('/upload-video', uploadVideo.single('video'), (req, res) => {
 // and accept any of the pages that legitimately use them. Dashboard stats,
 // /upload* (shared by every page's image fields) and settings/users
 // (adminOnly below) are intentionally left ungated here.
+// Policy: an editor granted a page can add and edit its records (lookup lists
+// such as mission types included); deleting anything, publishing, and
+// changing the team, gallery, settings and users stay admin-only.
 router.use('/posts', requireModule('posts'));
 router.use('/gallery', requireModule('gallery'));
 // Team roster: the team page itself, member reports' per-member picker, and
 // community donations' "team member" field all read it.
-router.use('/team', requireModule(['team', 'member-reports', 'community-donations']));
+// The roster is also read by the paramedic pickers of posts, service logs and
+// the schedule; GET /team returns only the non-personal columns to those.
+router.use('/team', requireModuleRW(['member-reports', 'community-donations', 'posts', 'service-logs', 'schedule'], ['team']));
 router.use('/messages', requireModule('messages'));
-router.use('/mission-types', requireModule('mission-types'));
-// /reports/* backs the monthly report, the yearly report and member reports.
+// Mission types also fill the post editor's type list.
+router.use('/mission-types', requireModuleRW(['posts'], ['mission-types']));
+// /reports/* backs the monthly report, the yearly report and member reports
+// (all read-only).
 router.use('/reports', requireModule(['reports', 'yearly-report', 'member-reports']));
-router.use('/service-types', requireModule('service-types'));
+// Service types also fill the service log's type list.
+router.use('/service-types', requireModuleRW(['service-logs'], ['service-types']));
 router.use('/service-logs', requireModule('service-logs'));
 router.use('/shifts', requireModule('schedule'));
 // Inventory items/units/categories back both the medical-stock page and the
 // fixed-assets page (same table, split by an is_asset flag); the inventory
 // report reads items, usage and loaned items read-only.
-router.use('/inventory-items', requireModule(['inventory', 'inventory-assets', 'inventory-report']));
-router.use('/inventory-units', requireModule(['inventory', 'inventory-assets']));
-router.use('/inventory-categories', requireModule(['inventory', 'inventory-assets']));
-router.use('/inventory-usage', requireModule(['inventory-usage', 'inventory-report']));
-router.use('/loaned-items', requireModule(['loaned-items', 'inventory-report']));
+// The report and the usage page only read items; only the inventory pages
+// change them.
+router.use('/inventory-items', requireModuleRW(['inventory-report', 'inventory-usage'], ['inventory', 'inventory-assets']));
+router.use('/inventory-units', requireModuleRW(['inventory', 'inventory-assets'], ['inventory-units']));
+router.use('/inventory-categories', requireModuleRW(['inventory', 'inventory-assets'], ['inventory-categories']));
+router.use('/inventory-usage', requireModuleRW(['inventory-report'], ['inventory-usage']));
+router.use('/loaned-items', requireModuleRW(['inventory-report'], ['loaned-items']));
 // Ambulance categories feed the finance page's category dropdown too.
-router.use('/ambulance-categories', requireModule(['ambulance-finance', 'ambulance-categories']));
+router.use('/ambulance-categories', requireModuleRW(['ambulance-finance'], ['ambulance-categories']));
 router.use('/ambulance-transactions', requireModule('ambulance-finance'));
 router.use('/ambulance-assets', requireModule('ambulance-assets'));
 router.use('/blood-donations', requireModule('blood-donations'));
 router.use('/blood-donors', requireModule('blood-donations'));
 // Donation item types feed community donations' item picker too.
-router.use('/donation-item-types', requireModule(['community-donations', 'donation-item-types']));
+router.use('/donation-item-types', requireModuleRW(['community-donations'], ['donation-item-types']));
 router.use('/community-donations', requireModule('community-donations'));
 router.use('/document-templates', requireModule('documents'));
 // Equipment & custody: access is checked per endpoint inside the router
@@ -106,17 +142,18 @@ router.get('/stats', wrap(async (req, res) => {
       (SELECT COUNT(*) FROM dbo.Posts WHERE status = 'pending')   AS pending,
       (SELECT COUNT(*) FROM dbo.Posts WHERE status = 'draft')     AS drafts,
       (SELECT COUNT(*) FROM dbo.Posts WHERE status = 'published' AND category = 'mission'
-        AND strftime('%Y-%m', event_date) = strftime('%Y-%m', 'now')) AS missionsThisMonth,
+        AND strftime('%Y-%m', event_date) = @month) AS missionsThisMonth,
       (SELECT COUNT(*) FROM dbo.TeamMembers)                      AS team,
       (SELECT COUNT(*) FROM dbo.GalleryImages)                    AS gallery,
       (SELECT COUNT(*) FROM dbo.Messages WHERE is_read = 0)       AS unread,
       (SELECT COUNT(*) FROM dbo.InventoryItems WHERE expiry_date IS NOT NULL
-        AND expiry_date <= date('now', '+30 days'))  AS expiringSoon,
+        AND expiry_date <= date(@today, '+30 days'))  AS expiringSoon,
       (SELECT COUNT(*) FROM dbo.LoanedItems WHERE status = 'out')  AS itemsOnLoan,
       (SELECT COUNT(*) FROM dbo.BloodDonations
-        WHERE strftime('%Y-%m', donation_date) = strftime('%Y-%m', 'now')) AS bloodDonationsThisMonth,
+        WHERE strftime('%Y-%m', donation_date) = @month) AS bloodDonationsThisMonth,
       (SELECT COUNT(*) FROM dbo.CommunityDonations
-        WHERE strftime('%Y-%m', donation_date) = strftime('%Y-%m', 'now')) AS communityDonationsThisMonth`);
+        WHERE strftime('%Y-%m', donation_date) = @month) AS communityDonationsThisMonth`,
+    { month: localMonth(), today: localToday() });
   res.json(row);
 }));
 
@@ -128,7 +165,7 @@ function readPost(body) {
   return {
     title: str(body.title, 200),
     category,
-    mission_type_id: category === 'mission' && Number.isInteger(Number(body.mission_type_id)) ? Number(body.mission_type_id) : null,
+    mission_type_id: category === 'mission' ? posId(body.mission_type_id) : null,
     summary: str(body.summary, 500),
     body: str(body.body, 20000),
     cover_url: uploadUrl(body.cover_url),
@@ -158,7 +195,7 @@ async function replaceImages(postId, images) {
 async function replaceParamedics(postId, ids) {
   await query('DELETE FROM dbo.PostParamedics WHERE post_id = @id', { id: postId });
   for (const memberId of intList(ids)) {
-    await query('INSERT INTO dbo.PostParamedics (post_id, team_member_id) VALUES (@id, @m)', { id: postId, m: memberId });
+    await query('INSERT INTO dbo.PostParamedics (post_id, team_member_id) SELECT @id, id FROM dbo.TeamMembers WHERE id = @m', { id: postId, m: memberId });
   }
 }
 
@@ -200,18 +237,29 @@ router.get('/posts/:id', wrap(async (req, res) => {
   res.json({ ...rows[0], images, paramedic_ids: paramedics.map((p) => p.team_member_id) });
 }));
 
+// A mission's type must exist (a deleted or stale id would fail the foreign key).
+async function badMissionType(p) {
+  if (!p.mission_type_id) return false;
+  const rows = await query('SELECT id FROM dbo.MissionTypes WHERE id = @id', { id: p.mission_type_id });
+  return !rows.length;
+}
+
 router.post('/posts', wrap(async (req, res) => {
   const p = readPost(req.body);
   if (!p.title) return res.status(400).json({ error: 'العنوان مطلوب' });
+  if (await badMissionType(p)) return res.status(400).json({ error: 'نوع المهمة غير موجود' });
   const status = allowedStatus(req.body.status, req.user);
-  const [row] = await query(`
+  const row = await transaction(async () => {
+  const [created] = await query(`
     INSERT INTO dbo.Posts (title, category, mission_type_id, summary, body, cover_url, event_date, status, created_by, published_at)
     OUTPUT INSERTED.id
     VALUES (@title, @category, @mission_type_id, @summary, @body, @cover_url, @event_date, @status, @uid,
             CASE WHEN @status = 'published' THEN datetime('now') END)`,
     { ...p, status, uid: req.user.id });
-  await replaceImages(row.id, req.body.images);
-  await replaceParamedics(row.id, req.body.paramedic_ids);
+  await replaceImages(created.id, req.body.images);
+  await replaceParamedics(created.id, req.body.paramedic_ids);
+  return created;
+  });
   res.status(201).json({ id: row.id, status });
 }));
 
@@ -225,7 +273,9 @@ router.put('/posts/:id', wrap(async (req, res) => {
   }
   const p = readPost(req.body);
   if (!p.title) return res.status(400).json({ error: 'العنوان مطلوب' });
+  if (await badMissionType(p)) return res.status(400).json({ error: 'نوع المهمة غير موجود' });
   const status = allowedStatus(req.body.status, req.user);
+  await transaction(async () => {
   await query(`
     UPDATE dbo.Posts SET title = @title, category = @category, mission_type_id = @mission_type_id,
       summary = @summary, body = @body, cover_url = @cover_url, event_date = @event_date, status = @status,
@@ -234,6 +284,7 @@ router.put('/posts/:id', wrap(async (req, res) => {
     WHERE id = @id`, { ...p, status, id });
   await replaceImages(id, req.body.images);
   await replaceParamedics(id, req.body.paramedic_ids);
+  });
   res.json({ id, status });
 }));
 
@@ -248,7 +299,7 @@ router.get('/mission-types', wrap(async (req, res) => {
   res.json(await query('SELECT * FROM dbo.MissionTypes ORDER BY sort_order, id'));
 }));
 
-router.post('/mission-types', adminOnly, wrap(async (req, res) => {
+router.post('/mission-types', wrap(async (req, res) => {
   const name = str(req.body.name, 80);
   if (!name) return res.status(400).json({ error: 'الاسم مطلوب' });
   const color = str(req.body.color, 20) || '#2f9e3a';
@@ -265,7 +316,7 @@ router.post('/mission-types', adminOnly, wrap(async (req, res) => {
   }
 }));
 
-router.put('/mission-types/:id', adminOnly, wrap(async (req, res) => {
+router.put('/mission-types/:id', wrap(async (req, res) => {
   const id = idParam(req);
   const name = str(req.body.name, 80);
   if (!id || !name) return res.status(400).json({ error: 'الاسم مطلوب' });
@@ -287,7 +338,7 @@ router.delete('/mission-types/:id', adminOnly, wrap(async (req, res) => {
 }));
 
 // ---------- reports ----------
-router.get('/reports/paramedics', adminOnly, wrap(async (req, res) => {
+router.get('/reports/paramedics', wrap(async (req, res) => {
   const now = new Date();
   const year = Number(req.query.year) || now.getUTCFullYear();
   const month = Math.min(Math.max(Number(req.query.month) || now.getUTCMonth() + 1, 1), 12);
@@ -380,15 +431,22 @@ const MEMBER_PARAMS = `@name, @first_name, @family_name, @role_title, @group_nam
   @education, @phone, @address, @joined_on, @scout_unit, @district, @region, @town, @notes,
   @has_license, @license_number, @license_front_url, @license_back_url, @member_status`;
 
+// Pages that only pick members (posts, logs, schedule, donations) get the
+// non-personal columns; phone, address, registry and licence data stay with
+// the team page and member reports.
 router.get('/team', wrap(async (req, res) => {
-  res.json(await query('SELECT * FROM dbo.TeamMembers ORDER BY sort_order, id'));
+  if (hasModule(req.user, ['team', 'member-reports'])) {
+    return res.json(await query('SELECT * FROM dbo.TeamMembers ORDER BY sort_order, id'));
+  }
+  res.json(await query(`SELECT id, name, first_name, family_name, nickname, role_title, group_name, photo_url,
+    sort_order, visible, member_status FROM dbo.TeamMembers ORDER BY sort_order, id`));
 }));
 
 // One member's history for a chosen month and year (month 0 = whole year; the
 // default is the current month). Each list is paginated, so a long history
 // never has to load at once.
 const HISTORY_PAGE = 10;
-router.get('/team/:id/history', wrap(async (req, res) => {
+router.get('/team/:id/history', requireModule(['team', 'member-reports']), wrap(async (req, res) => {
   const id = idParam(req);
   if (!id) return res.status(404).json({ error: 'غير موجود' });
   const now = new Date();
@@ -484,9 +542,10 @@ router.delete('/team/:id', adminOnly, wrap(async (req, res) => {
     try {
       await query('DELETE FROM dbo.TeamMembers WHERE id = @id', { id });
     } catch (err) {
-      // Custody history (العُهد) keeps pointing at the member, so deleting would erase the audit trail.
+      // Custody history (العُهد) or community donations keep pointing at the
+      // member, so deleting would erase that record.
       if (err.kind === 'fk_violation') {
-        return res.status(409).json({ error: 'لا يمكن حذف عضو لديه سجل عُهد، غيّر حالته إلى «متوقف» أو «مفصول» بدلاً من حذفه' });
+        return res.status(409).json({ error: 'لا يمكن حذف عضو مرتبط بسجل عُهد أو خدمات عينية، غيّر حالته إلى «متوقف» أو «مفصول» بدلاً من حذفه' });
       }
       throw err;
     }
@@ -543,11 +602,11 @@ router.put('/settings', adminOnly, wrap(async (req, res) => {
 }));
 
 // ---------- messages ----------
-router.get('/messages', adminOnly, wrap(async (req, res) => {
+router.get('/messages', wrap(async (req, res) => {
   res.json(await query('SELECT * FROM dbo.Messages ORDER BY created_at DESC LIMIT 500'));
 }));
 
-router.put('/messages/:id', adminOnly, wrap(async (req, res) => {
+router.put('/messages/:id', wrap(async (req, res) => {
   const id = idParam(req);
   if (id) await query('UPDATE dbo.Messages SET is_read = @r WHERE id = @id', { id, r: req.body.is_read ? 1 : 0 });
   res.json({ ok: true });
@@ -613,7 +672,10 @@ router.put('/users/:id', adminOnly, wrap(async (req, res) => {
   }
   if (typeof req.body.password === 'string' && req.body.password) {
     if (req.body.password.length < 8) return res.status(400).json({ error: 'كلمة المرور 8 أحرف على الأقل' });
-    await query('UPDATE dbo.Users SET password_hash = @p WHERE id = @id', { id, p: await bcrypt.hash(req.body.password, 12) });
+    await query("UPDATE dbo.Users SET password_hash = @p, password_changed_at = datetime('now') WHERE id = @id",
+      { id, p: await bcrypt.hash(req.body.password, 12) });
+    // Changing your own password keeps you signed in here (other devices are signed out).
+    if (id === req.user.id) setSessionCookie(res, signToken({ id }));
   }
   res.json({ ok: true });
 }));
@@ -678,7 +740,12 @@ router.put('/inventory-items/:id', wrap(async (req, res) => {
 
 router.delete('/inventory-items/:id', adminOnly, wrap(async (req, res) => {
   const id = idParam(req);
-  if (id) await query('DELETE FROM dbo.InventoryItems WHERE id = @id', { id });
+  if (id) {
+    // Deleting would cascade away its usage history and empty the inventory report.
+    const [{ n }] = await query('SELECT COUNT(*) AS n FROM dbo.InventoryUsage WHERE item_id = @id', { id });
+    if (n) return res.status(409).json({ error: 'لا يمكن حذف مادة لها سجل استخدام، اجعل كميتها صفراً بدلاً من حذفها' });
+    await query('DELETE FROM dbo.InventoryItems WHERE id = @id', { id });
+  }
   res.json({ ok: true });
 }));
 
@@ -687,7 +754,7 @@ router.get('/inventory-units', wrap(async (req, res) => {
   res.json(await query('SELECT * FROM dbo.InventoryUnits ORDER BY sort_order, id'));
 }));
 
-router.post('/inventory-units', adminOnly, wrap(async (req, res) => {
+router.post('/inventory-units', wrap(async (req, res) => {
   const name = str(req.body.name, 30);
   if (!name) return res.status(400).json({ error: 'اسم الوحدة مطلوب' });
   const sort_order = Number.isInteger(Number(req.body.sort_order)) ? Number(req.body.sort_order) : 0;
@@ -703,7 +770,7 @@ router.post('/inventory-units', adminOnly, wrap(async (req, res) => {
   }
 }));
 
-router.put('/inventory-units/:id', adminOnly, wrap(async (req, res) => {
+router.put('/inventory-units/:id', wrap(async (req, res) => {
   const id = idParam(req);
   const name = str(req.body.name, 30);
   if (!id || !name) return res.status(400).json({ error: 'اسم الوحدة مطلوب' });
@@ -725,7 +792,7 @@ router.get('/inventory-categories', wrap(async (req, res) => {
   res.json(await query('SELECT * FROM dbo.InventoryCategories ORDER BY sort_order, id'));
 }));
 
-router.post('/inventory-categories', adminOnly, wrap(async (req, res) => {
+router.post('/inventory-categories', wrap(async (req, res) => {
   const name = str(req.body.name, 60);
   if (!name) return res.status(400).json({ error: 'اسم الفئة مطلوب' });
   const sort_order = Number.isInteger(Number(req.body.sort_order)) ? Number(req.body.sort_order) : 0;
@@ -741,7 +808,7 @@ router.post('/inventory-categories', adminOnly, wrap(async (req, res) => {
   }
 }));
 
-router.put('/inventory-categories/:id', adminOnly, wrap(async (req, res) => {
+router.put('/inventory-categories/:id', wrap(async (req, res) => {
   const id = idParam(req);
   const name = str(req.body.name, 60);
   if (!id || !name) return res.status(400).json({ error: 'اسم الفئة مطلوب' });
@@ -773,7 +840,7 @@ router.post('/inventory-usage', wrap(async (req, res) => {
   const item_id = Number(req.body.item_id);
   const quantity = Number(req.body.quantity);
   const purpose = str(req.body.purpose, 500);
-  const used_at = dateOnly(req.body.used_at) || new Date().toISOString().slice(0, 10);
+  const used_at = dateOnly(req.body.used_at) || localToday();
   if (!Number.isInteger(item_id) || item_id <= 0) return res.status(400).json({ error: 'اختر المادة' });
   if (!Number.isInteger(quantity) || quantity <= 0) return res.status(400).json({ error: 'الكمية غير صالحة' });
   if (!purpose) return res.status(400).json({ error: 'سبب الاستخدام مطلوب' });
@@ -782,12 +849,15 @@ router.post('/inventory-usage', wrap(async (req, res) => {
   if (!rows.length) return res.status(404).json({ error: 'المادة غير موجودة' });
   if (rows[0].quantity < quantity) return res.status(400).json({ error: `الكمية المتوفرة ${rows[0].quantity} فقط` });
 
-  await query(`UPDATE dbo.InventoryItems SET quantity = quantity - @q, updated_at = datetime('now') WHERE id = @id`,
-    { id: item_id, q: quantity });
-  const [row] = await query(`
-    INSERT INTO dbo.InventoryUsage (item_id, quantity, purpose, used_at, used_by)
-    OUTPUT INSERTED.id VALUES (@item_id, @quantity, @purpose, @used_at, @uid)`,
-    { item_id, quantity, purpose, used_at, uid: req.user.id });
+  const row = await transaction(async () => {
+    await query(`UPDATE dbo.InventoryItems SET quantity = quantity - @q, updated_at = datetime('now') WHERE id = @id`,
+      { id: item_id, q: quantity });
+    const [created] = await query(`
+      INSERT INTO dbo.InventoryUsage (item_id, quantity, purpose, used_at, used_by)
+      OUTPUT INSERTED.id VALUES (@item_id, @quantity, @purpose, @used_at, @uid)`,
+      { item_id, quantity, purpose, used_at, uid: req.user.id });
+    return created;
+  });
   res.status(201).json({ id: row.id });
 }));
 
@@ -797,9 +867,11 @@ router.delete('/inventory-usage/:id', adminOnly, wrap(async (req, res) => {
     // Deleting a usage record (correcting a mistake) restores the stock it drew.
     const rows = await query('SELECT item_id, quantity FROM dbo.InventoryUsage WHERE id = @id', { id });
     if (rows.length) {
-      await query('UPDATE dbo.InventoryItems SET quantity = quantity + @q WHERE id = @item',
-        { q: rows[0].quantity, item: rows[0].item_id });
-      await query('DELETE FROM dbo.InventoryUsage WHERE id = @id', { id });
+      await transaction(async () => {
+        await query('UPDATE dbo.InventoryItems SET quantity = quantity + @q WHERE id = @item',
+          { q: rows[0].quantity, item: rows[0].item_id });
+        await query('DELETE FROM dbo.InventoryUsage WHERE id = @id', { id });
+      });
     }
   }
   res.json({ ok: true });
@@ -854,7 +926,7 @@ router.put('/loaned-items/:id/return', wrap(async (req, res) => {
   await query('UPDATE dbo.LoanedItems SET status = @status, return_date = @rd WHERE id = @id', {
     id,
     status: returned ? 'returned' : 'out',
-    rd: returned ? (dateOnly(req.body.return_date) || new Date().toISOString().slice(0, 10)) : null,
+    rd: returned ? (dateOnly(req.body.return_date) || localToday()) : null,
   });
   res.json({ ok: true });
 }));
@@ -870,14 +942,15 @@ router.get('/service-types', wrap(async (req, res) => {
   res.json(await query('SELECT * FROM dbo.ServiceTypes ORDER BY sort_order, id'));
 }));
 
-router.post('/service-types', adminOnly, wrap(async (req, res) => {
+router.post('/service-types', wrap(async (req, res) => {
   const name = str(req.body.name, 100);
   if (!name) return res.status(400).json({ error: 'اسم الخدمة مطلوب' });
+  const color = str(req.body.color, 20) || null;
   const sort_order = Number.isInteger(Number(req.body.sort_order)) ? Number(req.body.sort_order) : 0;
   try {
     const [row] = await query(
-      'INSERT INTO dbo.ServiceTypes (name, sort_order) OUTPUT INSERTED.id VALUES (@name, @sort_order)',
-      { name, sort_order }
+      'INSERT INTO dbo.ServiceTypes (name, color, sort_order) OUTPUT INSERTED.id VALUES (@name, @color, @sort_order)',
+      { name, color, sort_order }
     );
     res.status(201).json({ id: row.id });
   } catch (err) {
@@ -886,14 +959,15 @@ router.post('/service-types', adminOnly, wrap(async (req, res) => {
   }
 }));
 
-router.put('/service-types/:id', adminOnly, wrap(async (req, res) => {
+router.put('/service-types/:id', wrap(async (req, res) => {
   const id = idParam(req);
   const name = str(req.body.name, 100);
   if (!id || !name) return res.status(400).json({ error: 'اسم الخدمة مطلوب' });
   const sort_order = Number.isInteger(Number(req.body.sort_order)) ? Number(req.body.sort_order) : 0;
   const active = req.body.active === false ? 0 : 1;
-  await query('UPDATE dbo.ServiceTypes SET name = @name, sort_order = @sort_order, active = @active WHERE id = @id',
-    { id, name, sort_order, active });
+  const color = str(req.body.color, 20) || null;
+  await query('UPDATE dbo.ServiceTypes SET name = @name, color = @color, sort_order = @sort_order, active = @active WHERE id = @id',
+    { id, name, color, sort_order, active });
   res.json({ ok: true });
 }));
 
@@ -920,7 +994,7 @@ function readServiceLog(body) {
     title: str(body.title, 200),
     cover_url: uploadUrl(body.cover_url),
     quantity: Number.isInteger(Number(body.quantity)) && Number(body.quantity) > 0 ? Number(body.quantity) : 1,
-    service_date: dateOnly(body.service_date) || new Date().toISOString().slice(0, 10),
+    service_date: dateOnly(body.service_date) || localToday(),
     notes: str(body.notes, 500),
   };
 }
@@ -928,7 +1002,7 @@ function readServiceLog(body) {
 async function replaceServiceLogMembers(logId, ids) {
   await query('DELETE FROM dbo.ServiceLogMembers WHERE service_log_id = @id', { id: logId });
   for (const memberId of intList(ids)) {
-    await query('INSERT INTO dbo.ServiceLogMembers (service_log_id, team_member_id) VALUES (@id, @m)', { id: logId, m: memberId });
+    await query('INSERT INTO dbo.ServiceLogMembers (service_log_id, team_member_id) SELECT @id, id FROM dbo.TeamMembers WHERE id = @m', { id: logId, m: memberId });
   }
 }
 
@@ -956,11 +1030,14 @@ router.get('/service-logs/:id', wrap(async (req, res) => {
 router.post('/service-logs', wrap(async (req, res) => {
   const d = readServiceLog(req.body);
   if (!Number.isInteger(d.service_type_id) || d.service_type_id <= 0) return res.status(400).json({ error: 'اختر نوع الخدمة' });
+  const row = await transaction(async () => {
   const [row] = await query(`
     INSERT INTO dbo.ServiceLogs (service_type_id, title, cover_url, quantity, service_date, notes, created_by)
     OUTPUT INSERTED.id VALUES (@service_type_id, @title, @cover_url, @quantity, @service_date, @notes, @uid)`,
     { ...d, uid: req.user.id });
   await replaceServiceLogMembers(row.id, req.body.member_ids);
+  return row;
+  });
   res.status(201).json({ id: row.id });
 }));
 
@@ -969,11 +1046,13 @@ router.put('/service-logs/:id', wrap(async (req, res) => {
   if (!id) return res.status(404).json({ error: 'غير موجود' });
   const d = readServiceLog(req.body);
   if (!Number.isInteger(d.service_type_id) || d.service_type_id <= 0) return res.status(400).json({ error: 'اختر نوع الخدمة' });
+  await transaction(async () => {
   await query(`
     UPDATE dbo.ServiceLogs SET service_type_id = @service_type_id, title = @title, cover_url = @cover_url,
       quantity = @quantity, service_date = @service_date, notes = @notes
     WHERE id = @id`, { ...d, id });
   await replaceServiceLogMembers(id, req.body.member_ids);
+  });
   res.json({ ok: true });
 }));
 
@@ -984,7 +1063,7 @@ router.delete('/service-logs/:id', adminOnly, wrap(async (req, res) => {
 }));
 
 // ---------- medical services monthly report ----------
-router.get('/reports/services', adminOnly, wrap(async (req, res) => {
+router.get('/reports/services', wrap(async (req, res) => {
   const now = new Date();
   const year = Number(req.query.year) || now.getUTCFullYear();
   const month = Math.min(Math.max(Number(req.query.month) || now.getUTCMonth() + 1, 1), 12);
@@ -1034,7 +1113,7 @@ router.get('/reports/services', adminOnly, wrap(async (req, res) => {
 }));
 
 // ---------- blood donations monthly report ----------
-router.get('/reports/blood-donations', adminOnly, wrap(async (req, res) => {
+router.get('/reports/blood-donations', wrap(async (req, res) => {
   const now = new Date();
   const year = Number(req.query.year) || now.getUTCFullYear();
   const month = Math.min(Math.max(Number(req.query.month) || now.getUTCMonth() + 1, 1), 12);
@@ -1058,16 +1137,15 @@ router.get('/reports/blood-donations', adminOnly, wrap(async (req, res) => {
 }));
 
 // ---------- community (in-kind) donations monthly report ----------
-router.get('/reports/community-donations', adminOnly, wrap(async (req, res) => {
+router.get('/reports/community-donations', wrap(async (req, res) => {
   const now = new Date();
   const year = Number(req.query.year) || now.getUTCFullYear();
   const month = Math.min(Math.max(Number(req.query.month) || now.getUTCMonth() + 1, 1), 12);
 
   const donations = await query(
     `SELECT d.id, d.item_detail, d.quantity, d.recipient_name, d.donation_date,
-            it.name AS item_type_name, tm.name AS team_member_name
+            d.item_name AS item_type_name, tm.name AS team_member_name
      FROM dbo.CommunityDonations d
-     JOIN dbo.DonationItemTypes it ON it.id = d.item_type_id
      LEFT JOIN dbo.TeamMembers tm ON tm.id = d.team_member_id
      WHERE CAST(strftime('%Y', d.donation_date) AS INTEGER) = @year AND CAST(strftime('%m', d.donation_date) AS INTEGER) = @month
      ORDER BY d.donation_date`,
@@ -1083,7 +1161,7 @@ router.get('/reports/community-donations', adminOnly, wrap(async (req, res) => {
 }));
 
 // ---------- activities (non-mission posts) monthly count ----------
-router.get('/reports/activities', adminOnly, wrap(async (req, res) => {
+router.get('/reports/activities', wrap(async (req, res) => {
   const now = new Date();
   const year = Number(req.query.year) || now.getUTCFullYear();
   const month = Math.min(Math.max(Number(req.query.month) || now.getUTCMonth() + 1, 1), 12);
@@ -1102,7 +1180,7 @@ router.get('/ambulance-categories', wrap(async (req, res) => {
   res.json(await query('SELECT * FROM dbo.AmbulanceCategories ORDER BY kind, sort_order, id'));
 }));
 
-router.post('/ambulance-categories', adminOnly, wrap(async (req, res) => {
+router.post('/ambulance-categories', wrap(async (req, res) => {
   const name = str(req.body.name, 100);
   const kind = ['income', 'outcome'].includes(req.body.kind) ? req.body.kind : null;
   if (!name || !kind) return res.status(400).json({ error: 'اسم الفئة ونوعها (إيراد أو مصروف) مطلوبان' });
@@ -1119,7 +1197,7 @@ router.post('/ambulance-categories', adminOnly, wrap(async (req, res) => {
   }
 }));
 
-router.put('/ambulance-categories/:id', adminOnly, wrap(async (req, res) => {
+router.put('/ambulance-categories/:id', wrap(async (req, res) => {
   const id = idParam(req);
   const name = str(req.body.name, 100);
   const kind = ['income', 'outcome'].includes(req.body.kind) ? req.body.kind : null;
@@ -1140,7 +1218,7 @@ router.delete('/ambulance-categories/:id', adminOnly, wrap(async (req, res) => {
 // ---------- ambulance income & expense ledger ----------
 const readAmbulanceTransaction = (b) => ({
   type: ['income', 'outcome'].includes(b.type) ? b.type : null,
-  amount: Number.isFinite(Number(b.amount)) && Number(b.amount) >= 0 ? Number(b.amount) : null,
+  amount: b.amount !== null && b.amount !== '' && Number.isFinite(Number(b.amount)) && Number(b.amount) >= 0 ? Number(b.amount) : null,
   category: str(b.category, 100),
   ambulance_number: str(b.ambulance_number, 20) || '160',
   party: str(b.party, 150),
@@ -1243,7 +1321,7 @@ router.delete('/ambulance-assets/:id', adminOnly, wrap(async (req, res) => {
 async function replaceShiftMembers(shiftId, ids) {
   await query('DELETE FROM dbo.ShiftMembers WHERE shift_id = @id', { id: shiftId });
   for (const memberId of intList(ids)) {
-    await query('INSERT INTO dbo.ShiftMembers (shift_id, team_member_id) VALUES (@id, @m)', { id: shiftId, m: memberId });
+    await query('INSERT INTO dbo.ShiftMembers (shift_id, team_member_id) SELECT @id, id FROM dbo.TeamMembers WHERE id = @m', { id: shiftId, m: memberId });
   }
 }
 
@@ -1278,11 +1356,17 @@ router.post('/shifts', wrap(async (req, res) => {
   const end_time = timeOnly(req.body.end_time);
   const notes = str(req.body.notes, 300);
   if (!shift_date || !start_time || !end_time) return res.status(400).json({ error: 'التاريخ ووقتا البداية والنهاية مطلوبة' });
+  // An end before the start is an overnight shift (20:00 - 08:00); the same
+  // time for both is a mistake.
+  if (start_time === end_time) return res.status(400).json({ error: 'وقت النهاية يجب أن يختلف عن وقت البداية' });
+  const row = await transaction(async () => {
   const [row] = await query(`
     INSERT INTO dbo.Shifts (shift_date, start_time, end_time, notes, created_by)
     OUTPUT INSERTED.id VALUES (@shift_date, @start_time, @end_time, @notes, @uid)`,
     { shift_date, start_time, end_time, notes, uid: req.user.id });
   await replaceShiftMembers(row.id, req.body.member_ids);
+  return row;
+  });
   res.status(201).json({ id: row.id });
 }));
 
@@ -1293,9 +1377,12 @@ router.put('/shifts/:id', wrap(async (req, res) => {
   const end_time = timeOnly(req.body.end_time);
   const notes = str(req.body.notes, 300);
   if (!id || !shift_date || !start_time || !end_time) return res.status(400).json({ error: 'التاريخ ووقتا البداية والنهاية مطلوبة' });
+  if (start_time === end_time) return res.status(400).json({ error: 'وقت النهاية يجب أن يختلف عن وقت البداية' });
+  await transaction(async () => {
   await query('UPDATE dbo.Shifts SET shift_date = @shift_date, start_time = @start_time, end_time = @end_time, notes = @notes WHERE id = @id',
     { id, shift_date, start_time, end_time, notes });
   await replaceShiftMembers(id, req.body.member_ids);
+  });
   res.json({ ok: true });
 }));
 
@@ -1373,10 +1460,11 @@ router.get('/blood-donors', wrap(async (req, res) => {
   const where = ['1=1'];
   const params = { type };
   if (type) where.push('blood_type = @type');
-  if (onlyAvailable) where.push("active = 1 AND discarded = 0 AND (last_donation_date IS NULL OR date(last_donation_date) <= date('now', '-6 months'))");
+  params.today = localToday();
+  if (onlyAvailable) where.push("active = 1 AND discarded = 0 AND (last_donation_date IS NULL OR date(last_donation_date) <= date(@today, '-6 months'))");
   res.json(await query(`
     SELECT *,
-      CASE WHEN active = 1 AND discarded = 0 AND (last_donation_date IS NULL OR date(last_donation_date) <= date('now', '-6 months'))
+      CASE WHEN active = 1 AND discarded = 0 AND (last_donation_date IS NULL OR date(last_donation_date) <= date(@today, '-6 months'))
         THEN 1 ELSE 0 END AS available
     FROM dbo.BloodDonors
     WHERE ${where.join(' AND ')}
@@ -1439,15 +1527,22 @@ const readDonationItem = (b) => ({
   active: b.active === false ? 0 : 1,
 });
 
-router.post('/donation-item-types', adminOnly, wrap(async (req, res) => {
+router.post('/donation-item-types', wrap(async (req, res) => {
   const t = readDonationItem(req.body);
   if (!t.name) return res.status(400).json({ error: 'اسم الصنف مطلوب' });
   try {
-    const [row] = await query(
-      `INSERT INTO dbo.DonationItemTypes (name, image_url, quantity, expiry_date, sort_order)
-       OUTPUT INSERTED.id VALUES (@name, @image_url, @quantity, @expiry_date, @sort_order)`,
-      t
-    );
+    const row = await transaction(async () => {
+      const [created] = await query(
+        `INSERT INTO dbo.DonationItemTypes (name, image_url, quantity, expiry_date, sort_order)
+         OUTPUT INSERTED.id VALUES (@name, @image_url, @quantity, @expiry_date, @sort_order)`,
+        t
+      );
+      if (t.quantity) {
+        await query(`INSERT INTO dbo.DonationItemStockLog (item_type_id, change, quantity_after, reason, created_by)
+          VALUES (@id, @q, @q, 'الكمية الأولية', @uid)`, { id: created.id, q: t.quantity, uid: req.user.id });
+      }
+      return created;
+    });
     res.status(201).json({ id: row.id });
   } catch (err) {
     if (err.kind === 'unique_violation') return res.status(409).json({ error: 'هذا الصنف موجود مسبقاً' });
@@ -1455,15 +1550,55 @@ router.post('/donation-item-types', adminOnly, wrap(async (req, res) => {
   }
 }));
 
-router.put('/donation-item-types/:id', adminOnly, wrap(async (req, res) => {
+router.put('/donation-item-types/:id', wrap(async (req, res) => {
   const id = idParam(req);
   const t = readDonationItem(req.body);
   if (!id || !t.name) return res.status(400).json({ error: 'اسم الصنف مطلوب' });
-  await query(`
-    UPDATE dbo.DonationItemTypes SET name = @name, image_url = @image_url, quantity = @quantity,
-      expiry_date = @expiry_date, sort_order = @sort_order, active = @active WHERE id = @id`,
-    { ...t, id });
+  // The quantity is not edited here: it changes only through /adjust, so
+  // every change is in the history.
+  try {
+    await query(`
+      UPDATE dbo.DonationItemTypes SET name = @name, image_url = @image_url,
+        expiry_date = @expiry_date, sort_order = @sort_order, active = @active WHERE id = @id`,
+      { ...t, id });
+  } catch (err) {
+    if (err.kind === 'unique_violation') return res.status(409).json({ error: 'هذا الصنف موجود مسبقاً' });
+    throw err;
+  }
   res.json({ ok: true });
+}));
+
+// Manual stock change: add (received), remove (given out, damaged, expired)
+// or set (after a count). A reason is required so the history explains it.
+router.post('/donation-item-types/:id/adjust', wrap(async (req, res) => {
+  const id = idParam(req);
+  const mode = ['add', 'remove', 'set'].includes(req.body.mode) ? req.body.mode : null;
+  const amount = Number(req.body.amount);
+  const reason = str(req.body.reason, 300);
+  if (!id || !mode) return res.status(400).json({ error: 'اختر نوع التعديل' });
+  if (!Number.isInteger(amount) || amount < 0 || (mode !== 'set' && amount === 0)) return res.status(400).json({ error: 'الكمية غير صالحة' });
+  if (!reason) return res.status(400).json({ error: 'سبب التعديل مطلوب' });
+  const rows = await query('SELECT quantity FROM dbo.DonationItemTypes WHERE id = @id', { id });
+  if (!rows.length) return res.status(404).json({ error: 'الصنف غير موجود' });
+  const before = rows[0].quantity;
+  const after = mode === 'add' ? before + amount : mode === 'remove' ? before - amount : amount;
+  if (after < 0) return res.status(400).json({ error: `لا يمكن سحب أكثر من المتوفر (${before})` });
+  if (after === before) return res.status(400).json({ error: 'الكمية لم تتغيّر' });
+  await transaction(async () => {
+    await query('UPDATE dbo.DonationItemTypes SET quantity = @after WHERE id = @id', { id, after });
+    await query(`INSERT INTO dbo.DonationItemStockLog (item_type_id, change, quantity_after, reason, created_by)
+      VALUES (@id, @change, @after, @reason, @uid)`, { id, change: after - before, after, reason, uid: req.user.id });
+  });
+  res.json({ ok: true, quantity: after });
+}));
+
+router.get('/donation-item-types/:id/history', wrap(async (req, res) => {
+  const id = idParam(req);
+  if (!id) return res.status(404).json({ error: 'غير موجود' });
+  res.json(await query(`
+    SELECT l.id, l.change, l.quantity_after, l.reason, l.created_at, u.display_name AS created_by_name
+    FROM dbo.DonationItemStockLog l LEFT JOIN dbo.Users u ON u.id = l.created_by
+    WHERE l.item_type_id = @id ORDER BY l.id DESC LIMIT 200`, { id }));
 }));
 
 router.delete('/donation-item-types/:id', adminOnly, wrap(async (req, res) => {
@@ -1472,7 +1607,7 @@ router.delete('/donation-item-types/:id', adminOnly, wrap(async (req, res) => {
   try {
     await query('DELETE FROM dbo.DonationItemTypes WHERE id = @id', { id });
   } catch (err) {
-    if (err.kind === 'fk_violation') return res.status(409).json({ error: 'لا يمكن حذف هذا الصنف لوجود تبرعات مرتبطة به. يمكنك إخفاؤه بدلاً من حذفه.' });
+    if (err.kind === 'fk_violation') return res.status(409).json({ error: 'لا يمكن حذف هذا الصنف. يمكنك إخفاؤه بدلاً من حذفه.' });
     throw err;
   }
   res.json({ ok: true });
@@ -1481,85 +1616,60 @@ router.delete('/donation-item-types/:id', adminOnly, wrap(async (req, res) => {
 // ---------- community donations (in-kind aid handed out: medicine, diapers, formula...) ----------
 router.get('/community-donations', wrap(async (req, res) => {
   res.json(await query(`
-    SELECT d.id, d.item_type_id, it.name AS item_type_name, d.item_detail, d.quantity, d.team_member_id, tm.name AS team_member_name,
-           d.recipient_name, d.donation_date, d.notes, d.created_at, u.display_name AS created_by_name
+    SELECT d.id, d.item_name, d.item_name AS item_type_name, d.item_detail, d.quantity, d.team_member_id,
+           tm.name AS team_member_name, d.recipient_name, d.donation_date, d.notes, d.created_at,
+           u.display_name AS created_by_name
     FROM dbo.CommunityDonations d
-    JOIN dbo.DonationItemTypes it ON it.id = d.item_type_id
     LEFT JOIN dbo.TeamMembers tm ON tm.id = d.team_member_id
     LEFT JOIN dbo.Users u ON u.id = d.created_by
     ORDER BY d.donation_date DESC, d.id DESC`));
 }));
 
+const missingMember = async (id) => !!id && !(await query('SELECT id FROM dbo.TeamMembers WHERE id = @id', { id })).length;
+
+// The item is typed freely (the form suggests names from the item list) and
+// a donation never changes stock: quantities on the item list are adjusted
+// by hand, with a history.
+function readCommunityDonation(b) {
+  return {
+    item_name: str(b.item_name, 150),
+    item_detail: str(b.item_detail, 150),
+    team_member_id: posId(b.team_member_id),
+    recipient_name: str(b.recipient_name, 150),
+    donation_date: dateOnly(b.donation_date),
+    notes: str(b.notes, 500),
+    quantity: Number.isInteger(Number(b.quantity)) && Number(b.quantity) > 0 ? Number(b.quantity) : 1,
+  };
+}
+
 router.post('/community-donations', wrap(async (req, res) => {
-  const item_type_id = Number(req.body.item_type_id);
-  const item_detail = str(req.body.item_detail, 150);
-  const team_member_id = Number(req.body.team_member_id) || null;
-  const recipient_name = str(req.body.recipient_name, 150);
-  const donation_date = dateOnly(req.body.donation_date);
-  const notes = str(req.body.notes, 500);
-  const quantity = Number.isInteger(Number(req.body.quantity)) && Number(req.body.quantity) > 0 ? Number(req.body.quantity) : 1;
-  if (!Number.isInteger(item_type_id) || item_type_id <= 0 || !donation_date) {
-    return res.status(400).json({ error: 'الصنف والتاريخ مطلوبان' });
-  }
-
-  const items = await query('SELECT quantity FROM dbo.DonationItemTypes WHERE id = @id', { id: item_type_id });
-  if (!items.length) return res.status(404).json({ error: 'الصنف غير موجود' });
-  if (items[0].quantity < quantity) return res.status(400).json({ error: `الكمية المتوفرة من هذا الصنف ${items[0].quantity} فقط` });
-
-  await query('UPDATE dbo.DonationItemTypes SET quantity = quantity - @q WHERE id = @id', { id: item_type_id, q: quantity });
+  const d = readCommunityDonation(req.body);
+  if (!d.item_name || !d.donation_date) return res.status(400).json({ error: 'الصنف والتاريخ مطلوبان' });
+  if (await missingMember(d.team_member_id)) return res.status(400).json({ error: 'العضو المختار غير موجود' });
   const [row] = await query(`
-    INSERT INTO dbo.CommunityDonations (item_type_id, item_detail, quantity, team_member_id, recipient_name, donation_date, notes, created_by)
-    OUTPUT INSERTED.id VALUES (@item_type_id, @item_detail, @quantity, @team_member_id, @recipient_name, @donation_date, @notes, @uid)`,
-    { item_type_id, item_detail, quantity, team_member_id, recipient_name, donation_date, notes, uid: req.user.id });
+    INSERT INTO dbo.CommunityDonations (item_name, item_detail, quantity, team_member_id, recipient_name, donation_date, notes, created_by)
+    OUTPUT INSERTED.id VALUES (@item_name, @item_detail, @quantity, @team_member_id, @recipient_name, @donation_date, @notes, @uid)`,
+    { ...d, uid: req.user.id });
   res.status(201).json({ id: row.id });
 }));
 
 router.put('/community-donations/:id', wrap(async (req, res) => {
   const id = idParam(req);
-  const item_type_id = Number(req.body.item_type_id);
-  const item_detail = str(req.body.item_detail, 150);
-  const team_member_id = Number(req.body.team_member_id) || null;
-  const recipient_name = str(req.body.recipient_name, 150);
-  const donation_date = dateOnly(req.body.donation_date);
-  const notes = str(req.body.notes, 500);
-  const quantity = Number.isInteger(Number(req.body.quantity)) && Number(req.body.quantity) > 0 ? Number(req.body.quantity) : 1;
-  if (!id || !Number.isInteger(item_type_id) || item_type_id <= 0 || !donation_date) {
-    return res.status(400).json({ error: 'الصنف والتاريخ مطلوبان' });
-  }
-
-  const existing = await query('SELECT item_type_id, quantity FROM dbo.CommunityDonations WHERE id = @id', { id });
+  const d = readCommunityDonation(req.body);
+  if (!id || !d.item_name || !d.donation_date) return res.status(400).json({ error: 'الصنف والتاريخ مطلوبان' });
+  if (await missingMember(d.team_member_id)) return res.status(400).json({ error: 'العضو المختار غير موجود' });
+  const existing = await query('SELECT id FROM dbo.CommunityDonations WHERE id = @id', { id });
   if (!existing.length) return res.status(404).json({ error: 'غير موجود' });
-  const prev = existing[0];
-
-  const target = await query('SELECT quantity FROM dbo.DonationItemTypes WHERE id = @id', { id: item_type_id });
-  if (!target.length) return res.status(404).json({ error: 'الصنف غير موجود' });
-  // Editing in place on the same item gives back what this donation already
-  // drew before checking, so the same amount can be re-entered.
-  const available = target[0].quantity + (item_type_id === prev.item_type_id ? prev.quantity : 0);
-  if (available < quantity) return res.status(400).json({ error: `الكمية المتوفرة من هذا الصنف ${available} فقط` });
-
-  await query('UPDATE dbo.DonationItemTypes SET quantity = quantity + @q WHERE id = @id', { id: prev.item_type_id, q: prev.quantity });
-  await query('UPDATE dbo.DonationItemTypes SET quantity = quantity - @q WHERE id = @id', { id: item_type_id, q: quantity });
-
   await query(`
-    UPDATE dbo.CommunityDonations SET item_type_id = @item_type_id, item_detail = @item_detail, quantity = @quantity,
+    UPDATE dbo.CommunityDonations SET item_name = @item_name, item_detail = @item_detail, quantity = @quantity,
       team_member_id = @team_member_id, recipient_name = @recipient_name, donation_date = @donation_date, notes = @notes
-    WHERE id = @id`,
-    { id, item_type_id, item_detail, quantity, team_member_id, recipient_name, donation_date, notes });
+    WHERE id = @id`, { ...d, id });
   res.json({ ok: true });
 }));
 
 router.delete('/community-donations/:id', adminOnly, wrap(async (req, res) => {
   const id = idParam(req);
-  if (id) {
-    // Deleting a donation record (correcting a mistake) restores the stock it drew.
-    const rows = await query('SELECT item_type_id, quantity FROM dbo.CommunityDonations WHERE id = @id', { id });
-    if (rows.length) {
-      await query('UPDATE dbo.DonationItemTypes SET quantity = quantity + @q WHERE id = @item',
-        { q: rows[0].quantity, item: rows[0].item_type_id });
-      await query('DELETE FROM dbo.CommunityDonations WHERE id = @id', { id });
-    }
-  }
+  if (id) await query('DELETE FROM dbo.CommunityDonations WHERE id = @id', { id });
   res.json({ ok: true });
 }));
 

@@ -2,7 +2,7 @@
 // (total, this month, breakdown by blood type) - no donor names or contact
 // info, so it's safe to hand out or post publicly. Styled like the monthly
 // report PDF (see monthlyPdf.js) but trimmed to one page.
-import { formatDate } from './api.js';
+import { formatDate, todayIso } from './api.js';
 import { loadBrandLogo, loadAmalLogo, drawLogoTile } from './pdfLogo.js';
 
 const FONT = '"Cairo", "Segoe UI", Tahoma, sans-serif';
@@ -136,5 +136,5 @@ export async function generateBloodDonationsPdf({ settings, rows }) {
   const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297);
-  pdf.save(`تقرير-التبرع-بالدم-${new Date().toISOString().slice(0, 10)}.pdf`);
+  pdf.save(`تقرير-التبرع-بالدم-${todayIso()}.pdf`);
 }

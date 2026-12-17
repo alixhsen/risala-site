@@ -5,15 +5,17 @@ import { useLoad, useSettings } from '../../App.jsx';
 import ImageInput from '../../components/ImageInput.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
 import { StatTiles, FilterBar, ChipFilter, IconButton, EmptyPanel, Thumb } from '../../components/admin/DataPage.jsx';
-import { api, formatDate } from '../../lib/api.js';
+import { api, formatDate, todayIso } from '../../lib/api.js';
 import { downloadLoanReceipt } from '../../lib/receipt.js';
 import { toCsv, downloadCsv } from '../../lib/csv.js';
+import { useAdmin } from '../../components/AdminLayout.jsx';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayIso;
 const EMPTY = { item_name: '', recipient_name: '', recipient_phone: '', loan_date: today(), image_url: '', notes: '' };
 const COMMON_ITEMS = ['عكّاز مشي (ووكر)', 'كرسي متحرك', 'اسطوانة أوكسجين', 'سرير طبي', 'جهاز قياس ضغط'];
 
 export default function LoanedItemsAdmin() {
+  const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
   const { settings } = useSettings();
   const { data, error, reload } = useLoad('/admin/loaned-items', []);
@@ -53,7 +55,7 @@ export default function LoanedItemsAdmin() {
       { label: 'تاريخ الإعادة', value: (r) => (r.return_date ? String(r.return_date).slice(0, 10) : '') },
       { label: 'ملاحظات', value: 'notes' },
     ];
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = todayIso();
     downloadCsv(`سجل-العهد-${stamp}`, toCsv(columns, rows));
   }
 
@@ -73,9 +75,13 @@ export default function LoanedItemsAdmin() {
     }
   }
 
+  const [toggling, setToggling] = useState(null);
   async function toggleReturned(row) {
+    if (toggling) return; // a double click would flip it back
+    setToggling(row.id);
     await api(`/admin/loaned-items/${row.id}/return`, { method: 'PUT', body: { returned: row.status !== 'returned' } })
       .catch((err) => notify(err.message));
+    setToggling(null);
     reload();
   }
 
@@ -185,14 +191,14 @@ export default function LoanedItemsAdmin() {
                     </td>
                     <td>{formatDate(row.loan_date)}</td>
                     <td>
-                      <button type="button" className={`status-btn ${returned ? 'ok' : 'warn'}`} onClick={() => toggleReturned(row)} title={returned ? 'اضغط لإعادة الحالة إلى قيد العهدة' : 'اضغط لتسجيل الإعادة'}>
+                      <button type="button" className={`status-btn ${returned ? 'ok' : 'warn'}`} onClick={() => toggleReturned(row)} disabled={toggling === row.id} title={returned ? 'اضغط لإعادة الحالة إلى قيد العهدة' : 'اضغط لتسجيل الإعادة'}>
                         {returned ? <><Check size={13} aria-hidden="true" /> أُعيدت {formatDate(row.return_date)}</> : 'قيد العهدة'}
                       </button>
                     </td>
                     <td className="row-actions-icons">
                       <IconButton icon={FileDown} label={busyId === row.id ? 'جارٍ تجهيز الإيصال' : 'تحميل الإيصال PDF'} onClick={() => receipt(row)} disabled={busyId === row.id} tone="brand" />
                       <IconButton icon={Pencil} label="تعديل العهدة" onClick={() => { setFormError(''); setForm({ ...row, loan_date: String(row.loan_date).slice(0, 10) }); }} />
-                      <IconButton icon={Trash2} label="حذف العهدة" onClick={() => remove(row)} tone="danger" />
+                      {isAdmin && <IconButton icon={Trash2} label="حذف العهدة" onClick={() => remove(row)} tone="danger" />}
                     </td>
                   </tr>
                 );

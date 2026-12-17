@@ -52,11 +52,17 @@ async function requireAuth(req, res, next) {
     if (!token) return res.status(401).json({ error: 'يجب تسجيل الدخول' });
     const payload = jwt.verify(token, SECRET);
     const rows = await query(
-      'SELECT id, username, display_name, role, permissions FROM dbo.Users WHERE id = @id AND active = 1',
+      'SELECT id, username, display_name, role, permissions, password_changed_at FROM dbo.Users WHERE id = @id AND active = 1',
       { id: Number(payload.sub) }
     );
     if (!rows.length) return res.status(401).json({ error: 'يجب تسجيل الدخول' });
     const row = rows[0];
+    // A password change ends every session signed in before it, so a stolen
+    // cookie stops working as soon as the password is reset.
+    const changedAt = row.password_changed_at ? Date.parse(`${row.password_changed_at.replace(' ', 'T')}Z`) / 1000 : 0;
+    if (changedAt && payload.iat < Math.floor(changedAt)) {
+      return res.status(401).json({ error: 'تم تغيير كلمة المرور، سجّل الدخول من جديد' });
+    }
     let permissions = [];
     try { permissions = JSON.parse(row.permissions || '[]'); } catch { permissions = []; }
     if (!Array.isArray(permissions)) permissions = [];
@@ -89,4 +95,15 @@ function requireModule(keys) {
   };
 }
 
-module.exports = { signToken, setSessionCookie, clearSessionCookie, requireCsrfHeader, requireAuth, adminOnly, requireModule };
+// Like requireModule, but reading (GET) and changing data can be granted to
+// different pages: e.g. the read-only inventory report may list items and
+// usage, while only the inventory pages may change them.
+function requireModuleRW(readKeys, writeKeys) {
+  const write = requireModule(writeKeys);
+  const read = requireModule([...new Set([...readKeys, ...writeKeys])]);
+  return (req, res, next) => (['GET', 'HEAD'].includes(req.method) ? read : write)(req, res, next);
+}
+
+const hasModule = (user, keys) => user.role === 'admin' || keys.some((k) => user.permissions.includes(k));
+
+module.exports = { signToken, setSessionCookie, clearSessionCookie, requireCsrfHeader, requireAuth, adminOnly, requireModule, requireModuleRW, hasModule };

@@ -2,8 +2,10 @@ import { Users } from 'lucide-react';
 import { useLoad } from '../App.jsx';
 import TeamCard from '../components/TeamCard.jsx';
 import PageHeader from '../components/PageHeader.jsx';
+import useTitle from '../hooks/useTitle.js';
 
 export default function Team() {
+  useTitle('الفريق');
   const { data, loading, error } = useLoad('/public/team', []);
   // Keep the admin's ordering, but show members under their group heading.
   const groups = [];

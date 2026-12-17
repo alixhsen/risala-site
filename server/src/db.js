@@ -9,11 +9,36 @@ const DB_PATH = process.env.DB_FILE
   ? path.resolve(__dirname, '..', process.env.DB_FILE)
   : path.join(__dirname, '..', 'data', 'risala.db');
 
+// Small column additions applied when the server opens the database, so an
+// existing database picks them up without re-running `npm run db:init`
+// (which does the same check). Skipped while a table doesn't exist yet.
+// Keep in step with migrateColumns() in scripts/init-sqlite.js.
+const ADDED_COLUMNS = [
+  ['BloodDonors', 'birth_date', 'birth_date TEXT'],
+  ['BloodDonors', 'discarded', 'discarded INTEGER NOT NULL DEFAULT 0'],
+  ['ServiceLogs', 'title', 'title TEXT'],
+  ['ServiceLogs', 'cover_url', 'cover_url TEXT'],
+  ['EquipmentTypes', 'tracks_stock', 'tracks_stock INTEGER NOT NULL DEFAULT 1'],
+  ['TeamMembers', 'member_status', "member_status TEXT NOT NULL DEFAULT 'active'"],
+  ['ServiceTypes', 'color', 'color TEXT'],
+  ['Users', 'password_changed_at', 'password_changed_at TEXT'],
+];
+function addMissingColumns(conn) {
+  for (const [table, column, ddl] of ADDED_COLUMNS) {
+    const cols = conn.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+    if (cols.length && !cols.includes(column)) conn.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+  }
+}
+
+const { migrateTables } = require('./migrations');
+
 let db = null;
 function getDb() {
   if (!db) {
     db = new DatabaseSync(DB_PATH);
     db.exec('PRAGMA foreign_keys = ON');
+    addMissingColumns(db);
+    migrateTables(db);
   }
   return db;
 }
@@ -40,7 +65,7 @@ async function query(text, params = {}) {
   const conn = getDb();
   let sqlText = text
     .replace(/\bdbo\./g, '')
-    .replace(/OFFSET\s+(@\w+)\s+ROWS\s+FETCH\s+NEXT\s+(@\w+)\s+ROWS\s+ONLY/i, 'LIMIT $2 OFFSET $1')
+    .replace(/OFFSET\s+(@\w+)\s+ROWS\s+FETCH\s+NEXT\s+(@\w+)\s+ROWS\s+ONLY/gi, 'LIMIT $2 OFFSET $1')
     .replace(/\s+OUTPUT\s+INSERTED\.id\b/i, '');
 
   // node:sqlite throws "Unknown named parameter" if `params` has a key that
@@ -64,7 +89,9 @@ async function query(text, params = {}) {
   } catch (err) {
     throw classifyError(err);
   }
-  const isSelect = /^\s*SELECT/i.test(sqlText);
+  // A read is anything that returns rows: SELECT, WITH ... SELECT, or a
+  // query with a leading comment.
+  const isSelect = stmt.columns ? stmt.columns().length > 0 : /^\s*(SELECT|WITH)\b/i.test(sqlText.replace(/^\s*(--[^\n]*\n|\/\*[\s\S]*?\*\/)\s*/g, ''));
   try {
     if (isSelect) return stmt.all(bound);
 
@@ -106,4 +133,21 @@ function classifyError(err) {
   return err;
 }
 
-module.exports = { query, getPool, getDb, DB_PATH };
+// Runs several query() calls as one all-or-nothing unit. Safe with the shared
+// connection because node:sqlite is synchronous and query() never yields to
+// real I/O: a handler awaiting only query() inside fn runs to completion
+// before any other request can execute SQL. fn must not await anything else.
+async function transaction(fn) {
+  const conn = getDb();
+  conn.exec('BEGIN IMMEDIATE');
+  try {
+    const result = await fn();
+    conn.exec('COMMIT');
+    return result;
+  } catch (err) {
+    try { conn.exec('ROLLBACK'); } catch { /* already rolled back */ }
+    throw err;
+  }
+}
+
+module.exports = { query, transaction, getPool, getDb, DB_PATH };

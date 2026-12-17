@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Info, FileText, Users, Image, Images, Eye, WandSparkles, Siren, Activity, Newspaper, Share2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
+import { X, Info, FileText, Users, Image, Images, Eye, WandSparkles, Siren, Activity, Newspaper, Share2 } from 'lucide-react';
 import { useLoad, useSettings } from '../../App.jsx';
 import { useAdmin } from '../../components/AdminLayout.jsx';
 import CoverGenerator from '../../components/CoverGenerator.jsx';
@@ -9,7 +9,8 @@ import ImageInput from '../../components/ImageInput.jsx';
 import MediaInput from '../../components/MediaInput.jsx';
 import ParamedicPicker from '../../components/ParamedicPicker.jsx';
 import TypeBadge from '../../components/TypeBadge.jsx';
-import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
+import { FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
+import { useDialog } from '../../components/admin/Dialog.jsx';
 import { api, CATEGORIES, CATEGORY_LABELS, STATUS, formatDate } from '../../lib/api.js';
 
 const EMPTY = {
@@ -23,6 +24,8 @@ export default function PostEditor() {
   const { id } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const outlet = useOutletContext();
+  const { confirm } = useDialog();
   const { settings } = useSettings();
   const { isAdmin } = useAdmin();
   const missionTypes = useLoad('/admin/mission-types', []);
@@ -34,7 +37,30 @@ export default function PostEditor() {
   const [loaded, setLoaded] = useState(!id);
   const [showGenerator, setShowGenerator] = useState(false);
   const [state, setState] = useState({ busy: false, error: '' });
-  const set = (patch) => setPost((p) => ({ ...p, ...patch }));
+  const [dirty, setDirty] = useState(false);
+  const set = (patch) => { setDirty(true); setPost((p) => ({ ...p, ...patch })); };
+  const panelRef = useRef(null);
+
+  // Closing goes back to the list; unsaved edits are confirmed first.
+  async function close() {
+    if (dirty && !(await confirm('لديك تعديلات غير محفوظة. إغلاق المحرّر وتجاهلها؟', { danger: true }))) return;
+    navigate('/admin/posts');
+  }
+  const closeRef = useRef(close);
+  closeRef.current = close;
+
+  // Dialog behaviour: the page behind stops scrolling, focus moves into the
+  // dialog, and Escape closes it (unless a confirm box is already open).
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    panelRef.current?.focus();
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !document.querySelector('.dialog-backdrop')) { e.preventDefault(); closeRef.current(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey); };
+  }, []);
 
   useEffect(() => {
     if (!id) return;
@@ -57,13 +83,23 @@ export default function PostEditor() {
       const body = { ...post, status };
       if (id) await api(`/admin/posts/${id}`, { method: 'PUT', body });
       else await api('/admin/posts', { method: 'POST', body });
+      outlet?.reload?.();
       navigate('/admin/posts');
     } catch (err) {
       setState({ busy: false, error: err.message });
     }
   }
 
-  if (!loaded) return state.error ? <p className="error">{state.error}</p> : <p className="muted">جارٍ التحميل…</p>;
+  if (!loaded) {
+    return (
+      <div className="post-dialog" role="dialog" aria-modal="true" aria-label="تحرير منشور">
+        <div className="post-dialog-panel is-loading" ref={panelRef} tabIndex={-1}>
+          {state.error ? <p className="error">{state.error}</p> : <p className="muted"><span className="loader" /> جارٍ التحميل…</p>}
+          <button type="button" className="btn" onClick={() => navigate('/admin/posts')}>إغلاق</button>
+        </div>
+      </div>
+    );
+  }
   const locked = post.status === 'published' && !isAdmin && !!id;
   const isMission = post.category === 'mission';
   const missionType = missionTypes.data.find((t) => t.id === post.mission_type_id);
@@ -73,20 +109,29 @@ export default function PostEditor() {
   // date are always ready even where there's no mission type to pull from.
   const initialInfo = {
     typeLabel: isMission ? (missionType?.name || '') : (CATEGORIES[post.category] || ''),
+    typeColor: isMission ? (missionType?.color || '') : '',
     dateLabel: formatDate(post.event_date),
     names: isMission ? team.data.filter((m) => post.paramedic_ids.includes(m.id)).map((m) => m.name) : [],
     body: post.body,
+    summary: post.summary,
   };
 
+  const heading = id ? `تعديل ${CATEGORY_LABELS[post.category].one}` : CATEGORY_LABELS[post.category].new;
   return (
-    <>
-      <AdminHead
-        kicker={CATEGORIES[post.category]}
-        title={id ? `تعديل ${CATEGORY_LABELS[post.category].one}` : CATEGORY_LABELS[post.category].new}
-        subtitle={locked ? 'هذا المنشور منشور على الموقع، وتعديله للمدير فقط.' : 'املأ الأقسام، وراجع المعاينة قبل الحفظ.'}
-        status={<span className={`status ${STATUS_TONE[post.status]}`}>{STATUS[post.status]}</span>}
-      />
+    <div className="post-dialog" role="dialog" aria-modal="true" aria-labelledby="post-dialog-title" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+      <div className="post-dialog-panel" ref={panelRef} tabIndex={-1}>
+      <header className="post-dialog-head">
+        <span className="post-dialog-icon"><CatIcon size={20} aria-hidden="true" /></span>
+        <div className="post-dialog-titles">
+          <p className="admin-kicker-line">{CATEGORIES[post.category]}</p>
+          <h2 id="post-dialog-title">{heading}{id && post.title ? <span>: {post.title}</span> : null}</h2>
+          <p className="post-dialog-sub">{locked ? 'هذا المنشور منشور على الموقع، وتعديله للمدير فقط.' : 'املأ الأقسام، وراجع المعاينة قبل الحفظ.'}</p>
+        </div>
+        <span className={`status ${STATUS_TONE[post.status]}`}>{STATUS[post.status]}</span>
+        <button type="button" className="post-dialog-close" onClick={close} aria-label="إغلاق" title="إغلاق (Esc)"><X size={20} aria-hidden="true" /></button>
+      </header>
 
+      <div className="post-dialog-body">
       <div className="editor">
         <div className="editor-main">
           <FormSection icon={CatIcon} title="المعلومات الأساسية" help="العنوان والقسم والتاريخ">
@@ -171,6 +216,7 @@ export default function PostEditor() {
               coverUrl={post.cover_url}
               dateLabel={initialInfo.dateLabel}
               typeLabel={initialInfo.typeLabel}
+              typeColor={initialInfo.typeColor}
               summary={post.summary}
               body={post.body}
               names={initialInfo.names}
@@ -206,14 +252,16 @@ export default function PostEditor() {
           </div>
         </aside>
       </div>
+      </div>
 
       <SaveBar error={state.error} hint={locked ? 'للتعديل، تواصل مع المدير.' : null}>
-        <button type="button" className="btn" onClick={() => navigate('/admin/posts')}>إلغاء</button>
+        <button type="button" className="btn" onClick={close}>إلغاء</button>
         <button type="button" className="btn" disabled={state.busy || locked} onClick={() => save('draft')}>حفظ كمسودة</button>
         {isAdmin
           ? <button type="button" className="btn primary" disabled={state.busy} onClick={() => save('published')}>نشر على الموقع</button>
           : <button type="button" className="btn primary" disabled={state.busy || locked} onClick={() => save('pending')}>إرسال للموافقة</button>}
       </SaveBar>
-    </>
+      </div>
+    </div>
   );
 }

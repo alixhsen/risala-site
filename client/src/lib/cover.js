@@ -1,3 +1,4 @@
+import { ltrText } from './bidi.js';
 // Canvas drawing for the photo generator. Pure functions: give them a 2D
 // context, a size and the options, and they paint the finished image.
 
@@ -59,20 +60,23 @@ function fitText(ctx, text, x, y, maxWidth, size, weight, minSize = 16, family =
 // Word-wraps `text` to fit maxWidth, up to maxLines; the last line gets an
 // ellipsis if the text didn't fully fit. ctx.font must already be set.
 function wrapLines(ctx, text, maxWidth, maxLines) {
-  const words = (text || '').trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
+  // Each line break the user typed starts a new line (blank lines collapse).
+  const paragraphs = String(text || '').split(/\n+/).map((p) => p.trim().split(/\s+/).filter(Boolean)).filter((p) => p.length);
+  if (!paragraphs.length) return [];
   const allLines = [];
-  let current = '';
-  for (const word of words) {
-    const test = current ? `${current} ${word}` : word;
-    if (current && ctx.measureText(test).width > maxWidth) {
-      allLines.push(current);
-      current = word;
-    } else {
-      current = test;
+  for (const words of paragraphs) {
+    let current = '';
+    for (const word of words) {
+      const test = current ? `${current} ${word}` : word;
+      if (current && ctx.measureText(test).width > maxWidth) {
+        allLines.push(current);
+        current = word;
+      } else {
+        current = test;
+      }
     }
+    if (current) allLines.push(current);
   }
-  if (current) allLines.push(current);
   if (allLines.length <= maxLines) return allLines;
 
   const lines = allLines.slice(0, maxLines);
@@ -239,6 +243,42 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+// Lays out name chips right-to-left in up to maxRows rows, and the "+N"
+// badge for names that don't fit. When the badge itself has no room on the
+// last row, chips are taken back until it fits, so it never overlaps one.
+// ctx.font must already be set. Returns { chips: [{ name, x, row, w }], badge }.
+function layoutChips(ctx, names, rightX, maxWidth, padX, gapX, maxRows) {
+  const leftX = rightX - maxWidth;
+  const chips = [];
+  let row = 0;
+  let cursor = rightX;
+  for (const name of names) {
+    const w = ctx.measureText(name).width + padX * 2;
+    if (cursor - w < leftX) {
+      if (row + 1 >= maxRows) break;
+      row++;
+      cursor = rightX;
+    }
+    chips.push({ name, x: cursor - w, row, w });
+    cursor -= w + gapX;
+  }
+  const badgeFor = (n) => ({ text: `+${n}`, w: ctx.measureText(`+${n}`).width + padX * 2 });
+  let badge = null;
+  if (chips.length < names.length) {
+    for (;;) {
+      badge = badgeFor(names.length - chips.length);
+      const last = chips[chips.length - 1];
+      const lastRow = last ? last.row : 0;
+      const end = last ? last.x - gapX : rightX;
+      if (end - badge.w >= leftX) { Object.assign(badge, { x: end - badge.w, row: lastRow }); break; }
+      if (lastRow + 1 < maxRows) { Object.assign(badge, { x: rightX - badge.w, row: lastRow + 1 }); break; }
+      if (!last) { Object.assign(badge, { x: rightX - badge.w, row: 0 }); break; }
+      chips.pop();
+    }
+  }
+  return { chips, badge };
+}
+
 // Right-to-left flowing chip row for a list of names; wraps onto a second
 // row and collapses anything past that into a "+N" badge. Returns row count.
 function drawChips(ctx, names, rightX, topY, maxWidth, s, color) {
@@ -251,42 +291,24 @@ function drawChips(ctx, names, rightX, topY, maxWidth, s, color) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  const leftX = rightX - maxWidth;
-  let row = 0;
-  let cursor = rightX;
-  let shown = 0;
-  for (const name of names) {
-    const chipW = ctx.measureText(name).width + padX * 2;
-    if (cursor - chipW < leftX) {
-      if (row + 1 >= maxRows) break;
-      row++;
-      cursor = rightX;
-    }
-    const chipX = cursor - chipW;
-    const chipY = topY + row * (rowH + gapY);
+  const { chips, badge } = layoutChips(ctx, names, rightX, maxWidth, padX, gapX, maxRows);
+  for (const c of chips) {
+    const chipY = topY + c.row * (rowH + gapY);
     ctx.fillStyle = hexToRgba(color.band, 0.12);
-    roundRect(ctx, chipX, chipY, chipW, rowH, rowH / 2);
+    roundRect(ctx, c.x, chipY, c.w, rowH, rowH / 2);
     ctx.fill();
     ctx.fillStyle = color.text;
-    ctx.fillText(name, chipX + chipW / 2, chipY + rowH / 2 + 1 * s);
-    cursor = chipX - gapX;
-    shown++;
+    ctx.fillText(c.name, c.x + c.w / 2, chipY + rowH / 2 + 1 * s);
   }
-
-  const remaining = names.length - shown;
-  if (remaining > 0) {
-    const text = `+${remaining}`;
-    const chipW = ctx.measureText(text).width + padX * 2;
-    let chipX = cursor - chipW;
-    if (chipX < leftX) { row = Math.min(row + 1, maxRows - 1); chipX = rightX - chipW; }
-    const chipY = topY + row * (rowH + gapY);
+  if (badge) {
+    const chipY = topY + badge.row * (rowH + gapY);
     ctx.fillStyle = color.band;
-    roundRect(ctx, chipX, chipY, chipW, rowH, rowH / 2);
+    roundRect(ctx, badge.x, chipY, badge.w, rowH, rowH / 2);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(text, chipX + chipW / 2, chipY + rowH / 2 + 1 * s);
+    ctx.fillText(ltrText(badge.text), badge.x + badge.w / 2, chipY + rowH / 2 + 1 * s);
   }
-  return row + 1;
+  return Math.max(0, ...chips.map((c) => c.row), badge ? badge.row : 0) + 1;
 }
 
 // Mission info card: a clean, text-led companion to the cover - type + date
@@ -365,21 +387,9 @@ export function drawInfoCard(ctx, W, H, o) {
 // drawing anything - lets the caller reserve the right amount of vertical
 // space before it knows where the block will sit.
 function countChipRows(ctx, names, maxWidth, s) {
-  const padX = 18 * s, gapX = 10 * s, maxRows = 2;
   ctx.font = `800 ${21 * s}px ${FONT}`;
-  let row = 0, cursor = maxWidth, shown = 0;
-  for (const name of names) {
-    const chipW = ctx.measureText(name).width + padX * 2;
-    if (cursor - chipW < 0) {
-      if (row + 1 >= maxRows) break;
-      row++;
-      cursor = maxWidth;
-    }
-    cursor -= chipW + gapX;
-    shown++;
-  }
-  if (names.length - shown > 0 && cursor < maxWidth * 0.12) row = Math.min(row + 1, maxRows - 1);
-  return row + 1;
+  const { chips, badge } = layoutChips(ctx, names, maxWidth, maxWidth, 18 * s, 10 * s, 2);
+  return Math.max(0, ...chips.map((c) => c.row), badge ? badge.row : 0) + 1;
 }
 
 // "Glass" chip row for participant names over a dark photo - translucent
@@ -391,42 +401,27 @@ function drawGlassChips(ctx, names, rightX, topY, maxWidth, s, color) {
   ctx.font = `800 ${21 * s}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const leftX = rightX - maxWidth;
-  let row = 0, cursor = rightX, shown = 0;
-  for (const name of names) {
-    const chipW = ctx.measureText(name).width + padX * 2;
-    if (cursor - chipW < leftX) {
-      if (row + 1 >= maxRows) break;
-      row++;
-      cursor = rightX;
-    }
-    const chipX = cursor - chipW;
-    const chipY = topY + row * (rowH + gapY);
-    roundRect(ctx, chipX, chipY, chipW, rowH, rowH / 2);
+  const { chips, badge } = layoutChips(ctx, names, rightX, maxWidth, padX, gapX, maxRows);
+  for (const c of chips) {
+    const chipY = topY + c.row * (rowH + gapY);
+    roundRect(ctx, c.x, chipY, c.w, rowH, rowH / 2);
     ctx.fillStyle = 'rgba(255,255,255,0.14)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,0.32)';
     ctx.lineWidth = 1 * s;
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(name, chipX + chipW / 2, chipY + rowH / 2 + 1 * s);
-    cursor = chipX - gapX;
-    shown++;
+    ctx.fillText(c.name, c.x + c.w / 2, chipY + rowH / 2 + 1 * s);
   }
-  const remaining = names.length - shown;
-  if (remaining > 0) {
-    const text = `+${remaining}`;
-    const chipW = ctx.measureText(text).width + padX * 2;
-    let chipX = cursor - chipW;
-    if (chipX < leftX) { row = Math.min(row + 1, maxRows - 1); chipX = rightX - chipW; }
-    const chipY = topY + row * (rowH + gapY);
-    roundRect(ctx, chipX, chipY, chipW, rowH, rowH / 2);
+  if (badge) {
+    const chipY = topY + badge.row * (rowH + gapY);
+    roundRect(ctx, badge.x, chipY, badge.w, rowH, rowH / 2);
     ctx.fillStyle = color.band;
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(text, chipX + chipW / 2, chipY + rowH / 2 + 1 * s);
+    ctx.fillText(ltrText(badge.text), badge.x + badge.w / 2, chipY + rowH / 2 + 1 * s);
   }
-  return row + 1;
+  return Math.max(0, ...chips.map((c) => c.row), badge ? badge.row : 0) + 1;
 }
 
 // Social post: the photo as a full-bleed background with a gradient for
@@ -588,13 +583,13 @@ export function drawSocial(ctx, W, H, o) {
       ctx.textAlign = 'right';
       ctx.font = `900 ${28 * s}px ${FONT}`;
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(o.phone, right, H - 36 * s);
+      ctx.fillText(ltrText(o.phone), right, H - 36 * s);
     }
     if (o.instagramHandle) {
       ctx.textAlign = 'left';
       ctx.font = `700 ${24 * s}px ${FONT}`;
       ctx.fillStyle = '#c5a059';
-      ctx.fillText(o.instagramHandle, 70 * s, H - 36 * s);
+      ctx.fillText(ltrText(o.instagramHandle), 70 * s, H - 36 * s);
     }
   }
 

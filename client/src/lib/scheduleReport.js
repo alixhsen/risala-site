@@ -3,6 +3,8 @@
 // dark shade, header with a gold kicker and big title, and a white table
 // panel listing every shift (day/date, time, members on duty).
 import { loadImage } from './cover.js';
+import { todayIso } from './api.js';
+import { ltrText } from './bidi.js';
 
 const FONT = '"Cairo", "Segoe UI", Tahoma, sans-serif';
 const W = 1080;
@@ -189,7 +191,7 @@ export async function generateScheduleReport({ settings, shifts = [], rangeLabel
     cx.roundRect(60, barY, W - 120, 118, 28);
     cx.stroke();
     put('للطوارئ', W - 100, barY + 72, 30, 700, C.gold);
-    put(settings.phone, 100, barY + 76, 52, 900, '#ffffff', 'left');
+    put(ltrText(settings.phone), 100, barY + 76, 52, 900, '#ffffff', 'left');
   }
 
   // ----- Footer -----
@@ -200,7 +202,7 @@ export async function generateScheduleReport({ settings, shifts = [], rangeLabel
   const blob = await new Promise((resolve) => cv.toBlob(resolve, 'image/png'));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `جدول-المناوبات-${new Date().toISOString().slice(0, 10)}.png`;
+  a.download = `جدول-المناوبات-${todayIso()}.png`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

@@ -4,7 +4,7 @@ import { Download, Siren, Stethoscope, Users, Activity, Share2, FileSpreadsheet,
 import { toCsv, downloadCsv } from '../../lib/csv.js';
 import { generateSocialReport } from '../../lib/socialReport.js';
 import { useSettings } from '../../App.jsx';
-import { api, formatDate } from '../../lib/api.js';
+import { api, formatDate, urlInt } from '../../lib/api.js';
 import { loadYearSummary } from '../../lib/monthly.js';
 import { generateMonthlyPdf } from '../../lib/monthlyPdf.js';
 import { Donut, HBars, colorAt } from '../../components/charts.jsx';
@@ -15,7 +15,7 @@ const YEARS = Array.from({ length: 5 }, (_, i) => now.getFullYear() - i);
 export default function YearlyReport() {
   const { settings } = useSettings();
   const [params, setParams] = useSearchParams();
-  const [year, setYear] = useState(Number(params.get('year')) || now.getFullYear());
+  const [year, setYear] = useState(urlInt(params.get('year'), 2000, now.getFullYear() + 1, now.getFullYear()));
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

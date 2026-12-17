@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { X, ChevronRight, ChevronLeft } from 'lucide-react';
 
 // Full-screen image viewer. `items` is [{url, caption}], `index` is the open
@@ -6,6 +6,15 @@ import { X, ChevronRight, ChevronLeft } from 'lucide-react';
 export default function Lightbox({ items, index, onClose, onChange }) {
   const open = index !== null && index !== undefined && items.length > 0;
   const count = items.length;
+  const closeRef = useRef(null);
+
+  // Move focus into the viewer when it opens and back to the opener on close.
+  useEffect(() => {
+    if (!open) return undefined;
+    const opener = document.activeElement;
+    closeRef.current?.focus();
+    return () => { if (opener && opener.isConnected) opener.focus?.(); };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -13,6 +22,16 @@ export default function Lightbox({ items, index, onClose, onChange }) {
     document.body.style.overflow = 'hidden';
     const onKey = (e) => {
       if (e.key === 'Escape') onClose();
+      if (e.key === 'Tab') {
+        // Keep Tab inside the viewer.
+        const box = document.querySelector('.lightbox');
+        const buttons = [...(box?.querySelectorAll('button') || [])];
+        if (buttons.length) {
+          const i = buttons.indexOf(document.activeElement);
+          e.preventDefault();
+          buttons[(i + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length].focus();
+        }
+      }
       if (e.key === 'ArrowRight') onChange((index - 1 + count) % count);
       if (e.key === 'ArrowLeft') onChange((index + 1) % count);
     };
@@ -30,7 +49,7 @@ export default function Lightbox({ items, index, onClose, onChange }) {
     <div className="lightbox" role="dialog" aria-modal="true" aria-label="عرض الصورة" onClick={onClose}>
       <div className="lightbox-top" onClick={(e) => e.stopPropagation()}>
         <span className="lightbox-count">{index + 1} / {count}</span>
-        <button type="button" className="lightbox-btn" aria-label="إغلاق" onClick={onClose}><X size={20} aria-hidden="true" /></button>
+        <button ref={closeRef} type="button" className="lightbox-btn" aria-label="إغلاق" onClick={onClose}><X size={20} aria-hidden="true" /></button>
       </div>
 
       <figure className="lightbox-stage" onClick={(e) => e.stopPropagation()}>

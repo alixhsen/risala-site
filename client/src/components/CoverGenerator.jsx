@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ImageIcon, Frame, ClipboardList, Palette, Upload, Type, Ruler, RotateCcw, Download, Check } from 'lucide-react';
-import { SIZES, BAND_COLORS, drawCover, drawFrame, drawInfoCard, loadImage } from '../lib/cover.js';
+import { ImageIcon, Frame, ClipboardList, Palette, Upload, Type, RotateCcw, Download, Check } from 'lucide-react';
+import { SIZES, BAND_COLORS, drawCover, drawFrame, drawInfoCard, loadImage, instagramHandle } from '../lib/cover.js';
+import { designByKey, savedDesign, saveDesign, loadDesignFonts } from '../lib/designs.js';
 import { uploadImage } from '../lib/api.js';
+import DesignPicker from './DesignPicker.jsx';
 
 const DRAW = { cover: drawCover, frame: drawFrame, info: drawInfoCard };
 
@@ -17,12 +19,11 @@ const SIZE_CARDS = [
   { key: 'wide', title: 'أفقي', ratio: '16:9', use: 'غلاف الموقع' },
 ];
 
-// One numbered step of the controls: a header with its icon and help, then its fields.
-function Block({ step, icon: Icon, title, help, children }) {
+// One group of controls: a header with its icon and help, then its fields.
+function Block({ icon: Icon, title, help, children }) {
   return (
     <section className="gen-block">
       <header className="gen-block-head">
-        <span className="gen-step" aria-hidden="true">{step}</span>
         <div>
           <h3><Icon size={16} aria-hidden="true" /> {title}</h3>
           {help && <p>{help}</p>}
@@ -48,6 +49,7 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
   const [error, setError] = useState('');
   const [o, setO] = useState({
     mode: 'cover',
+    design: savedDesign(),
     size: 'portrait',
     color: 'grey',
     title: initialTitle || 'نشاط للفريق',
@@ -60,10 +62,41 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
     dateLabel: initialInfo?.dateLabel || '',
     names: (initialInfo?.names || []).join('، '),
     body: initialInfo?.body || '',
+    typeColor: initialInfo?.typeColor || '#d62a2f',
+    summary: initialInfo?.summary || '',
   });
   const set = (patch) => setO((prev) => ({ ...prev, ...patch }));
   const size = SIZES[o.size];
   const isPhotoMode = o.mode === 'cover' || o.mode === 'frame';
+  // A designed template applies to the cover and the info card; the simple
+  // frame always keeps the classic look.
+  const design = o.mode === 'frame' ? null : designByKey(o.design);
+  const pickDesign = (key) => { saveDesign(key); set({ design: key }); };
+
+  // Keep the fields in step with the record being edited (the generator can
+  // be opened before its title, team or notes are filled in). Only a field
+  // whose source actually changed is copied over, so edits made here to the
+  // other fields are kept.
+  const source = {
+    title: initialTitle || '',
+    typeLabel: initialInfo?.typeLabel || '',
+    dateLabel: initialInfo?.dateLabel || '',
+    names: (initialInfo?.names || []).join('، '),
+    body: initialInfo?.body || '',
+    typeColor: initialInfo?.typeColor || '',
+    summary: initialInfo?.summary || '',
+  };
+  const sourceKey = JSON.stringify(source);
+  const lastSource = useRef(source);
+  useEffect(() => {
+    const prev = lastSource.current;
+    lastSource.current = source;
+    const patch = {};
+    for (const [k, v] of Object.entries(source)) {
+      if (v !== prev[k] && (v || k !== 'title') && (v || k !== 'typeColor')) patch[k] = v;
+    }
+    if (Object.keys(patch).length) set(patch);
+  }, [sourceKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let alive = true;
@@ -72,6 +105,7 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
     Promise.all([
       ...['400', '700', '900'].map((w) => document.fonts.load(`${w} 40px "Cairo"`, 'نشاط')),
       document.fonts.load('700 40px "Dubai"', 'نشاط'),
+      loadDesignFonts(),
     ])
       .catch(() => {})
       .then(() => alive && setFontsReady(true));
@@ -87,12 +121,18 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
       ...o,
       photo, logo, line1: settings.line1, line2: settings.line2, line3: settings.line3,
       names: o.names.split(/[,،\n]/).map((n) => n.trim()).filter(Boolean),
+      phone: settings.phone, instagramHandle: instagramHandle(settings.instagram),
     };
-    DRAW[o.mode](canvas.getContext('2d'), size.w, size.h, opts);
-  }, [o, photo, logo, size, settings, fontsReady]);
+    const ctx = canvas.getContext('2d');
+    ctx.reset?.();
+    if (design) design[o.mode === 'info' ? 'card' : 'cover'](ctx, size.w, size.h, opts);
+    else DRAW[o.mode](ctx, size.w, size.h, opts);
+  }, [o, photo, logo, size, settings, fontsReady, design]);
 
   async function pickPhoto(e) {
     const file = e.target.files?.[0];
+    // Clear the input so choosing the same file again still reloads it.
+    e.target.value = '';
     if (!file) return;
     setError('');
     try {
@@ -150,33 +190,40 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
     ? 'اسحب الصورة داخل المعاينة لتحريكها. الشعار واسم الفريق يؤخذان من الإعدادات.'
     : 'تُصمَّم بطاقة المعلومات لتُنشر مع صورة الغلاف كمنشور من صورتين على إنستغرام.';
 
-  // Step numbers shift when the photo step is hidden (info mode).
-  const n = (base) => (isPhotoMode ? String(base) : String(base - 1));
+  // The photo block shows for the photo modes, and (optional) for a designed info card.
+  const showPhoto = isPhotoMode || !!design;
 
   return (
-    <div className="gen">
-      <div className="gen-controls">
-        <Block step={1} icon={Palette} title="نوع التصميم" help="اختر الشكل، والمعاينة تتحدّث مباشرة.">
-          <div className="gen-modes" role="radiogroup" aria-label="نوع التصميم">
-            {MODES.map(({ key, icon: Icon, title, text }) => (
-              <button
-                key={key}
-                type="button"
-                role="radio"
-                aria-checked={o.mode === key}
-                className={`gen-mode${o.mode === key ? ' on' : ''}`}
-                onClick={() => set({ mode: key, color: MODES.find((m) => m.key === key).color })}
-              >
-                <Icon size={20} aria-hidden="true" />
-                <strong>{title}</strong>
-                <span>{text}</span>
-              </button>
-            ))}
-          </div>
-        </Block>
+    <div className="gen gen-studio">
+      <div className="gen-tabs" role="radiogroup" aria-label="نوع التصميم">
+        {MODES.map(({ key, icon: Icon, title, text }) => (
+          <button
+            key={key}
+            type="button"
+            role="radio"
+            aria-checked={o.mode === key}
+            className={`gen-tab${o.mode === key ? ' on' : ''}`}
+            onClick={() => set({ mode: key, color: MODES.find((m) => m.key === key).color })}
+          >
+            <span className="gen-tab-icon"><Icon size={20} aria-hidden="true" /></span>
+            <span className="gen-tab-text">
+              <strong>{title}</strong>
+              <span>{text}</span>
+            </span>
+          </button>
+        ))}
+      </div>
 
-        {isPhotoMode && (
-          <Block step={2} icon={Upload} title="الصورة" help="ارفع صورة من جهازك، ثم اسحبها داخل المعاينة لتحريكها.">
+      <div className="gen-work">
+      <div className="gen-controls">
+        {o.mode !== 'frame' && (
+          <Block icon={Palette} title="النمط" help="المظهر العام للصورة، والمعاينة تتحدّث مباشرة.">
+            <DesignPicker value={o.design} onChange={pickDesign} />
+          </Block>
+        )}
+
+        {showPhoto && (
+          <Block icon={Upload} title="الصورة" help={isPhotoMode ? 'ارفع صورة من جهازك، ثم اسحبها داخل المعاينة لتحريكها.' : 'اختياري: صورة تظهر في خلفية البطاقة أو أعلاها.'}>
             <label className={`gen-drop${photo ? ' has-file' : ''}`}>
               <input type="file" accept="image/jpeg,image/png,image/webp" onChange={pickPhoto} aria-label="اختيار صورة" />
               <Upload size={20} aria-hidden="true" />
@@ -194,8 +241,27 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
           </Block>
         )}
 
-        <Block step={n(3)} icon={Type} title="المحتوى" help={o.mode === 'info' ? 'النص يظهر داخل البطاقة بالترتيب.' : 'العنوان والأسطر تظهر أسفل الصورة.'}>
-          {o.mode === 'cover' && (
+        <Block icon={Type} title="المحتوى" help={o.mode === 'info' ? 'النص يظهر داخل البطاقة بالترتيب.' : 'العنوان والأسطر تظهر أسفل الصورة.'}>
+          {o.mode === 'cover' && design && (
+            <>
+              <label className="field"><span>العنوان الرئيسي</span>
+                <input value={o.title} maxLength={80} onChange={(e) => set({ title: e.target.value })} />
+              </label>
+              <div className="field-row">
+                <label className="field"><span>النوع</span>
+                  <input value={o.typeLabel} maxLength={40} placeholder="مثال: حادث سير" onChange={(e) => set({ typeLabel: e.target.value })} />
+                </label>
+                <label className="field"><span>التاريخ</span>
+                  <input value={o.dateLabel} maxLength={40} placeholder="مثال: ٥ تشرين الأول ٢٠٢٦" onChange={(e) => set({ dateLabel: e.target.value })} />
+                </label>
+              </div>
+              <label className="field"><span>نبذة قصيرة</span>
+                <textarea rows={3} value={o.summary} maxLength={500} onChange={(e) => set({ summary: e.target.value })} />
+              </label>
+            </>
+          )}
+
+          {o.mode === 'cover' && !design && (
             <>
               <label className="field"><span>العنوان الرئيسي</span>
                 <input value={o.title} maxLength={60} onChange={(e) => set({ title: e.target.value })} />
@@ -232,33 +298,38 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
           )}
         </Block>
 
-        <Block step={n(4)} icon={Ruler} title="المقاس واللون" help="المقاس يحدّد الشكل النهائي، واللون يلوّن الشريط والإطار.">
-          <p className="gen-sublabel">المقاس</p>
-          <div className="gen-sizes">
-            {SIZE_CARDS.map((s) => (
-              <button key={s.key} type="button" className={`gen-size${o.size === s.key ? ' on' : ''}`} aria-pressed={o.size === s.key} onClick={() => set({ size: s.key })}>
-                <span className="gen-ratio" style={{ width: (44 * SIZES[s.key].w) / SIZES[s.key].h, height: 44 }} aria-hidden="true" />
-                <strong>{s.title} {s.ratio}</strong>
-                <span>{s.use}</span>
-              </button>
-            ))}
-          </div>
-          <p className="gen-sublabel">اللون</p>
-          <div className="gen-swatches">
-            {Object.entries(BAND_COLORS).map(([k, v]) => (
-              <button key={k} type="button" className={`gen-swatch${o.color === k ? ' on' : ''}`} style={{ '--swatch': v.band }} aria-pressed={o.color === k} aria-label={v.label} onClick={() => set({ color: k })}>
-                <span aria-hidden="true" />
-                <small>{v.label}</small>
-              </button>
-            ))}
-          </div>
-        </Block>
+        {((o.design === 'editorial' && design) || !design) && (
+          <Block icon={Palette} title="اللون" help={design ? 'لون الخط والوسم في التصميم.' : 'يلوّن الشريط والإطار.'}>
+            {o.design === 'editorial' && design && (
+              <label className="gen-accent">
+                <span>لون الخط والوسم</span>
+                <input type="color" value={o.typeColor} onChange={(e) => set({ typeColor: e.target.value })} />
+                <small>يؤخذ تلقائياً من لون نوع المهمة</small>
+              </label>
+            )}
+            {!design && <div className="gen-swatches">
+              {Object.entries(BAND_COLORS).map(([k, v]) => (
+                <button key={k} type="button" className={`gen-swatch${o.color === k ? ' on' : ''}`} style={{ '--swatch': v.band }} aria-pressed={o.color === k} aria-label={v.label} onClick={() => set({ color: k })}>
+                  <span aria-hidden="true" />
+                  <small>{v.label}</small>
+                </button>
+              ))}
+            </div>}
+          </Block>
+        )}
       </div>
 
       <aside className="gen-stage" aria-label="المعاينة">
         <div className="gen-stage-bar">
           <strong>المعاينة</strong>
-          <span>{size.w} × {size.h} بكسل</span>
+          <div className="gen-size-seg" role="radiogroup" aria-label="المقاس">
+            {SIZE_CARDS.map((sz) => (
+              <button key={sz.key} type="button" role="radio" aria-checked={o.size === sz.key} className={o.size === sz.key ? 'on' : ''} onClick={() => set({ size: sz.key })} title={sz.use}>
+                <span className="gen-ratio" style={{ width: (16 * SIZES[sz.key].w) / SIZES[sz.key].h, height: 16 }} aria-hidden="true" />
+                {sz.title} <small>{sz.ratio}</small>
+              </button>
+            ))}
+          </div>
         </div>
         <div className="gen-canvas-wrap">
           <canvas
@@ -271,7 +342,7 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
             onPointerCancel={onPointerUp}
           />
         </div>
-        <p className="gen-hint">{hint}</p>
+        <p className="gen-hint">{hint} <span className="gen-px">{size.w} × {size.h} بكسل</span></p>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="gen-stage-actions">
           <button type="button" className="btn primary" disabled={isPhotoMode && !photo} onClick={download}>
@@ -284,6 +355,7 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
           )}
         </div>
       </aside>
+      </div>
     </div>
   );
 }

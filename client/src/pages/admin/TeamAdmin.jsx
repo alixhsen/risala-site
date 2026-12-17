@@ -7,7 +7,8 @@ import ImageInput from '../../components/ImageInput.jsx';
 import Lightbox from '../../components/Lightbox.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
 import { StatTiles, FilterBar, IconButton, EmptyPanel, Thumb } from '../../components/admin/DataPage.jsx';
-import { api, formatDate, MONTHS_AR } from '../../lib/api.js';
+import { api, formatDate, MONTHS_AR, todayIso } from '../../lib/api.js';
+import { useAdmin } from '../../components/AdminLayout.jsx';
 
 const STATUS_LABEL = { suspended: 'متوقف عن الخدمة', withdrawn: 'منسحب', dismissed: 'مفصول من الفرقة', inactive: 'غير فعّال' };
 const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -60,6 +61,7 @@ function Pager({ page, total, onPage }) {
 }
 
 export default function TeamAdmin() {
+  const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
   const { data, error, reload } = useLoad('/admin/team', []);
   const [form, setForm] = useState(null); // null = closed
@@ -166,7 +168,7 @@ export default function TeamAdmin() {
       { label: 'ظاهر على الموقع', value: (m) => (m.visible ? 'نعم' : 'لا') },
       { label: 'ملاحظات', value: 'notes' },
     ];
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = todayIso();
     downloadCsv(`سجل-الفريق-${stamp}`, toCsv(columns, rows));
   }
 
@@ -228,7 +230,7 @@ export default function TeamAdmin() {
             <button type="button" className="btn" onClick={exportMembers} disabled={rows.length === 0} title="تصدير الأعضاء المعروضين في القائمة">
               <FileSpreadsheet size={16} aria-hidden="true" /> تصدير CSV
             </button>
-            <button type="button" className="btn primary" onClick={() => setForm(EMPTY)}><Plus size={16} aria-hidden="true" /> إضافة عضو</button>
+            {isAdmin && <button type="button" className="btn primary" onClick={() => setForm(EMPTY)}><Plus size={16} aria-hidden="true" /> إضافة عضو</button>}
           </>
         )}
       />
@@ -256,7 +258,7 @@ export default function TeamAdmin() {
             </div>
             <div className="field-row">
               <label className="field"><span>الترتيب على الموقع</span>
-                <input type="number" value={form.sort_order} onChange={(e) => set({ sort_order: Number(e.target.value) })} />
+                <input type="number" value={form.sort_order} onChange={(e) => set({ sort_order: e.target.value === '' ? '' : Number(e.target.value) })} />
               </label>
             </div>
             <ImageInput label="الصورة" value={form.photo_url || ''} onChange={(url) => set({ photo_url: url })} />
@@ -380,8 +382,8 @@ export default function TeamAdmin() {
                   <td>{m.visible ? 'نعم' : 'لا'}</td>
                   <td className="row-actions-icons">
                     <IconButton icon={Eye} label={m.id === viewId ? 'إغلاق الملف' : 'عرض الملف والسجل'} onClick={() => openFile(m.id)} tone="brand" />
-                    <IconButton icon={Pencil} label="تعديل العضو" onClick={() => { setFormError(''); setForm(toForm(m)); }} />
-                    <IconButton icon={Trash2} label="حذف العضو" onClick={() => remove(m)} tone="danger" />
+                    {isAdmin && <IconButton icon={Pencil} label="تعديل العضو" onClick={() => { setFormError(''); setForm(toForm(m)); }} />}
+                    {isAdmin && <IconButton icon={Trash2} label="حذف العضو" onClick={() => remove(m)} tone="danger" />}
                   </td>
                 </tr>
               ))}

@@ -3,6 +3,7 @@ import { Calendar, Tag, Images, ShieldCheck, Newspaper, Activity } from 'lucide-
 import { useLoad } from '../App.jsx';
 import { CATEGORIES, formatDate } from '../lib/api.js';
 import DetailPage from '../components/DetailPage.jsx';
+import useTitle from '../hooks/useTitle.js';
 
 const COPY = {
   activity: { back: '/activities', backLabel: 'كل الأنشطة', related: 'أنشطة أخرى', kicker: 'نشاط آخر', icon: ShieldCheck, proseIcon: Activity },
@@ -14,6 +15,8 @@ export default function PostDetail({ category = 'activity' }) {
   const { id } = useParams();
   const { data: post, loading, error } = useLoad(`/public/posts/${encodeURIComponent(id)}`, null);
   const related = useLoad(`/public/posts?category=${category}&limit=4`, []);
+  const missing = !loading && (error || !post || post.category !== category);
+  useTitle(missing ? 'المنشور غير موجود' : post?.title, { noindex: !!missing });
   const copy = COPY[category];
 
   if (loading) return <section className="wrap section"><p className="muted">جارٍ التحميل…</p></section>;

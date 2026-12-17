@@ -5,8 +5,9 @@ import { useLoad } from '../../App.jsx';
 import ImageInput from '../../components/ImageInput.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
 import { StatTiles, FilterBar, ChipFilter, IconButton, EmptyPanel, Thumb } from '../../components/admin/DataPage.jsx';
-import { api, formatDate } from '../../lib/api.js';
+import { api, formatDate, todayIso } from '../../lib/api.js';
 import { toCsv, downloadCsv } from '../../lib/csv.js';
+import { useAdmin } from '../../components/AdminLayout.jsx';
 
 const EMPTY = {
   name: '', manufacturer: '', category: '', unit: '', quantity: 0, min_quantity: '',
@@ -26,6 +27,7 @@ function expiryStatus(dateStr) {
 // own page (`InventoryAssetsAdmin.jsx`) since it's tracked differently
 // (location/condition/serial, not expiry or reorder thresholds).
 export default function InventoryAdmin() {
+  const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
   const { data: allItems, error, reload } = useLoad('/admin/inventory-items', []);
   const units = useLoad('/admin/inventory-units', []);
@@ -76,7 +78,7 @@ export default function InventoryAdmin() {
       { label: 'المصدر', value: 'source' },
       { label: 'ملاحظات', value: 'notes' },
     ];
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = todayIso();
     downloadCsv(`المخزون-الطبي-${stamp}`, toCsv(columns, rows));
   }
 
@@ -161,7 +163,7 @@ export default function InventoryAdmin() {
             </div>
             <div className="field-row">
               <label className="field"><span>الكمية</span>
-                <input type="number" min="0" value={form.quantity} onChange={(e) => set({ quantity: Number(e.target.value) })} />
+                <input type="number" min="0" value={form.quantity} onChange={(e) => set({ quantity: e.target.value === '' ? '' : Number(e.target.value) })} />
               </label>
               <label className="field"><span>حد إعادة الطلب</span>
                 <input type="number" min="0" placeholder="اتركه فارغاً إن لم يُحدَّد" value={form.min_quantity ?? ''} onChange={(e) => set({ min_quantity: e.target.value === '' ? '' : Number(e.target.value) })} />
@@ -241,7 +243,7 @@ export default function InventoryAdmin() {
                       expiry_date: it.expiry_date ? String(it.expiry_date).slice(0, 10) : '',
                       min_quantity: it.min_quantity ?? '',
                     }); }} />
-                    <IconButton icon={Trash2} label="حذف المادة" tone="danger" onClick={() => remove(it)} />
+                    {isAdmin && <IconButton icon={Trash2} label="حذف المادة" tone="danger" onClick={() => remove(it)} />}
                   </td>
                 </tr>
               ))}

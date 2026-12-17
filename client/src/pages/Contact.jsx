@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Mail, Phone, MessageCircle, Send, CheckCircle2, HeartHandshake, MessageSquare, Clock } from 'lucide-react';
 import { FaInstagram, FaFacebookF } from 'react-icons/fa';
@@ -6,6 +6,7 @@ import { useSettings } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { waLink } from '../lib/links.js';
 import PageHeader from '../components/PageHeader.jsx';
+import useTitle from '../hooks/useTitle.js';
 
 const KINDS = {
   contact: { label: 'رسالة عامة', icon: MessageSquare },
@@ -13,6 +14,7 @@ const KINDS = {
 };
 
 export default function Contact() {
+  useTitle('تواصل معنا');
   const { settings } = useSettings();
   const [params] = useSearchParams();
   const initialKind = params.get('kind') === 'volunteer' ? 'volunteer' : 'contact';
@@ -20,6 +22,8 @@ export default function Contact() {
   const [form, setForm] = useState(EMPTY);
   const [state, setState] = useState({ busy: false, error: '', sent: false });
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  // A "volunteer" link followed while already on this page still switches the form.
+  useEffect(() => { setForm((f) => ({ ...f, kind: initialKind })); }, [initialKind]);
 
   async function submit(e) {
     e.preventDefault();

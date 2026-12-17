@@ -5,7 +5,7 @@ import { Search, X } from 'lucide-react';
 
 export function StatTiles({ items }) {
   return (
-    <div className="stat-tiles">
+    <div className={`stat-tiles n-${items.length}`}>
       {items.map((it) => (
         <article key={it.label} className={`stat-tile tone-${it.tone || 'brand'}`}>
           <span className="stat-tile-label">{it.label}</span>

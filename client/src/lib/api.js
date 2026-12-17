@@ -41,6 +41,14 @@ export async function uploadImage(fileOrBlob, filename = 'image.jpg') {
   return url;
 }
 
+// Uploads an invoice/receipt (PDF or image) and returns its URL.
+export async function uploadDocument(file) {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const { url } = await api('/admin/upload-document', { method: 'POST', form });
+  return url;
+}
+
 // Routes an image or video file to the right upload endpoint and returns
 // { url, kind } ready to store on a post's media list.
 export async function uploadMedia(file) {

@@ -42,6 +42,26 @@ router.post('/upload', canUpload, upload.single('image'), (req, res) => {
   res.status(201).json({ url: `/uploads/${req.file.filename}`, kind: 'image' });
 });
 
+// Invoices and receipts: a PDF or a photo of the paper. Only the pages that
+// keep invoices may upload them.
+const DOC_EXT = { ...IMAGE_EXT, 'application/pdf': '.pdf' };
+const uploadDocument = multer({
+  storage: multer.diskStorage({
+    destination: UPLOAD_DIR,
+    filename: (req, file, cb) => cb(null, crypto.randomBytes(12).toString('hex') + DOC_EXT[file.mimetype]),
+  }),
+  limits: { fileSize: 15 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => {
+    if (DOC_EXT[file.mimetype]) cb(null, true);
+    else cb(Object.assign(new Error('الملف يجب أن يكون PDF أو صورة JPG أو PNG أو WEBP'), { status: 400 }));
+  },
+});
+
+router.post('/upload-document', requireModule(['ambulance-finance']), uploadDocument.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'لم يتم اختيار ملف' });
+  res.status(201).json({ url: `/uploads/${req.file.filename}`, kind: req.file.mimetype === 'application/pdf' ? 'pdf' : 'image' });
+});
+
 // Mission sub-media can also be a short video clip, which needs its own
 // (much larger) size limit and mimetype allow-list.
 const VIDEO_EXT = { 'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov' };

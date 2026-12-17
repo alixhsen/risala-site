@@ -1,8 +1,8 @@
 import { useDialog } from '../../components/admin/Dialog.jsx';
 import { useMemo, useState } from 'react';
-import { Pencil, Trash2, Plus, Wallet, Check, X, FileSpreadsheet, ArrowDownCircle, ArrowUpCircle, Settings2 } from 'lucide-react';
+import { Pencil, Trash2, Plus, Wallet, Check, X, FileSpreadsheet, ArrowDownCircle, ArrowUpCircle, Settings2, Paperclip } from 'lucide-react';
 import { useLoad } from '../../App.jsx';
-import ImageInput from '../../components/ImageInput.jsx';
+import InvoiceInput from '../../components/admin/InvoiceInput.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
 import { StatTiles, FilterBar, ChipFilter, IconButton, EmptyPanel } from '../../components/admin/DataPage.jsx';
 import { api, formatDate, todayIso } from '../../lib/api.js';
@@ -86,6 +86,7 @@ export default function AmbulanceFinanceAdmin() {
       { label: 'الجهة', value: 'party' },
       { label: 'رقم السيارة', value: 'ambulance_number' },
       { label: 'ملاحظات', value: 'notes' },
+      { label: 'الفاتورة', value: (t) => (t.receipt_url ? new URL(t.receipt_url, window.location.origin).href : '') },
     ];
     const stamp = todayIso();
     downloadCsv(`السجل-المالي-للإسعاف-${stamp}`, toCsv(columns, rows));
@@ -191,7 +192,7 @@ export default function AmbulanceFinanceAdmin() {
                 <input maxLength={20} value={form.ambulance_number || ''} onChange={(e) => set({ ambulance_number: e.target.value })} />
               </label>
             </div>
-            <ImageInput label="صورة الإيصال (اختياري)" value={form.receipt_url || ''} onChange={(url) => set({ receipt_url: url })} />
+            <InvoiceInput label="الفاتورة / الإيصال (اختياري)" value={form.receipt_url || ''} onChange={(url) => set({ receipt_url: url })} />
             <label className="field"><span>ملاحظات</span>
               <textarea rows={3} value={form.notes || ''} onChange={(e) => set({ notes: e.target.value })} />
             </label>
@@ -253,6 +254,9 @@ export default function AmbulanceFinanceAdmin() {
                   {showCol('ambulance_number') && <td>{t.ambulance_number}</td>}
                   {showCol('notes') && <td className="cell-wrap">{t.notes || '—'}</td>}
                   <td className="row-actions-icons">
+                    {t.receipt_url
+                      ? <a className="icon-btn tone-brand" href={t.receipt_url} target="_blank" rel="noreferrer" aria-label="فتح الفاتورة" title="فتح الفاتورة"><Paperclip size={16} aria-hidden="true" /></a>
+                      : <span className="icon-btn icon-btn-ghost" aria-hidden="true" />}
                     <IconButton icon={Pencil} label="تعديل الحركة" onClick={() => { setFormError(''); setForm({ ...t, transaction_date: t.transaction_date ? String(t.transaction_date).slice(0, 10) : '' }); }} />
                     {isAdmin && <IconButton icon={Trash2} label="حذف الحركة" tone="danger" onClick={() => remove(t)} />}
                   </td>

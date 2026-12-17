@@ -8,10 +8,11 @@ import { api, formatDate, todayIso } from '../../lib/api.js';
 import { toCsv, downloadCsv } from '../../lib/csv.js';
 import { useAdmin } from '../../components/AdminLayout.jsx';
 
-const EMPTY = () => ({ item_type_id: '', item_detail: '', quantity: 1, team_member_id: '', recipient_name: '', donation_date: todayIso(), notes: '' });
+const EMPTY = () => ({ item_name: '', item_detail: '', quantity: 1, team_member_id: '', recipient_name: '', donation_date: todayIso(), notes: '' });
 
 // In-kind aid handed out to the community (medicine, baby diapers, infant
-// formula...). Item types are a managed list (see "أصناف الخدمات العينية").
+// formula...). The item is typed freely; names from the item list are
+// offered as suggestions. Recording a donation does not change any stock.
 export default function CommunityDonationsAdmin() {
   const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
@@ -38,7 +39,12 @@ export default function CommunityDonationsAdmin() {
   }, [data]);
 
   const totalQuantity = useMemo(() => data.reduce((s, d) => s + (Number(d.quantity) || 0), 0), [data]);
-  const selectedItem = types.data.find((t) => t.id === Number(form?.item_type_id));
+  // Suggestions: the item list plus names already used in past donations.
+  const itemNames = useMemo(() => [...new Set([
+    ...types.data.filter((t) => t.active).map((t) => t.name),
+    ...data.map((d) => d.item_name),
+  ].filter(Boolean))], [types.data, data]);
+  const usedNames = useMemo(() => [...new Set(data.map((d) => d.item_name).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar')), [data]);
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -89,7 +95,7 @@ export default function CommunityDonationsAdmin() {
     <>
       <AdminHead
         kicker="الخدمات المجتمعية"
-        title="خدمات عينية"
+        title="الخدمات العينية"
         subtitle="سجّل المساعدات العينية التي يوزّعها الفريق (دواء، حفاضات أطفال، حليب أطفال…) ومن أعطاها ومن استلمها."
         actions={(
           <>
@@ -112,23 +118,22 @@ export default function CommunityDonationsAdmin() {
 
       {form && (
         <form className="drawer-form" onSubmit={save}>
-          <FormSection icon={Gift} title={form.id ? 'تعديل تبرّع' : 'تبرّع جديد'} help="اختر الصنف، وأضف تفاصيله إن لزم (مثل اسم الدواء).">
+          <FormSection icon={Gift} title={form.id ? 'تعديل تبرّع' : 'تبرّع جديد'} help="اكتب الصنف، وأضف تفاصيله إن لزم (مثل اسم الدواء).">
             <div className="field-row">
               <label className="field"><span>الصنف</span>
-                <select required value={form.item_type_id} onChange={(e) => set({ item_type_id: e.target.value })}>
-                  <option value="">— اختر الصنف —</option>
-                  {types.data.filter((t) => t.active || t.id === Number(form.item_type_id)).map((t) => (
-                    <option key={t.id} value={t.id}>{t.name}</option>
-                  ))}
-                </select>
-                <small className="field-help">
-                  صنف جديد؟ أضفه من <a href="/admin/donation-item-types" target="_blank" rel="noreferrer">أصناف الخدمات العينية</a>.
-                  {selectedItem && <> المتوفر حالياً: <strong>{selectedItem.quantity}</strong>.</>}
-                </small>
+                <input
+                  required
+                  maxLength={150}
+                  list="donation-item-names"
+                  placeholder="مثال: حليب أطفال"
+                  value={form.item_name || ''}
+                  onChange={(e) => set({ item_name: e.target.value })}
+                />
+                <datalist id="donation-item-names">{itemNames.map((n) => <option key={n} value={n} />)}</datalist>
+                <small className="field-help">اكتب اسم الصنف أو اختره من الاقتراحات.</small>
               </label>
               <label className="field"><span>الكمية</span>
                 <input required type="number" min="1" value={form.quantity} onChange={(e) => set({ quantity: e.target.value === '' ? '' : Number(e.target.value) })} />
-                <small className="field-help">تُخصم تلقائياً من مخزون الصنف عند الحفظ.</small>
               </label>
             </div>
             <div className="field-row">
@@ -167,7 +172,7 @@ export default function CommunityDonationsAdmin() {
           <span>الصنف</span>
           <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
             <option value="">كل الأصناف</option>
-            {types.data.map((t) => <option key={t.id} value={t.name}>{t.name}</option>)}
+            {usedNames.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
       </FilterBar>
@@ -190,7 +195,7 @@ export default function CommunityDonationsAdmin() {
                   <td>{d.recipient_name || '—'}</td>
                   <td className="cell-wrap">{d.notes || '—'}</td>
                   <td className="row-actions-icons">
-                    <IconButton icon={Pencil} label="تعديل التبرّع" onClick={() => { setFormError(''); setForm({ ...d, donation_date: d.donation_date ? String(d.donation_date).slice(0, 10) : '', item_type_id: d.item_type_id, quantity: d.quantity, team_member_id: d.team_member_id || '' }); }} />
+                    <IconButton icon={Pencil} label="تعديل التبرّع" onClick={() => { setFormError(''); setForm({ ...d, donation_date: d.donation_date ? String(d.donation_date).slice(0, 10) : '', item_name: d.item_name, quantity: d.quantity, team_member_id: d.team_member_id || '' }); }} />
                     {isAdmin && <IconButton icon={Trash2} label="حذف التبرّع" tone="danger" onClick={() => remove(d)} />}
                   </td>
                 </tr>

@@ -1,6 +1,7 @@
 import { useDialog } from '../../components/admin/Dialog.jsx';
 import { useMemo, useState } from 'react';
-import { Pencil, Trash2, Plus, Gift, Check, X, AlertTriangle } from 'lucide-react';
+import { Pencil, Trash2, Plus, Gift, Check, X, AlertTriangle, History } from 'lucide-react';
+import StockPanel from '../../components/admin/StockPanel.jsx';
 import { useLoad } from '../../App.jsx';
 import ImageInput from '../../components/ImageInput.jsx';
 import { AdminHead, FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
@@ -19,14 +20,16 @@ function expiryStatus(dateStr) {
   return { label: EXPIRY_LABEL.ok, cls: 'ok', key: 'ok' };
 }
 
-// Donation items now carry their own stock (دواء، حفاضات أطفال، حليب
-// أطفال...) with a photo, quantity on hand and an optional expiry -
-// feeds the item select on the community-donations page.
+// Donation items (دواء، حفاضات أطفال، حليب أطفال...) with a photo, the
+// quantity on hand and an optional expiry. The quantity is set when an item
+// is added and afterwards changes only through StockPanel, so every change
+// is in the item's history. Names are suggested on the donations page.
 export default function DonationItemTypesAdmin() {
   const { isAdmin } = useAdmin();
   const { confirm, notify } = useDialog();
   const { data, error, reload } = useLoad('/admin/donation-item-types', []);
   const [form, setForm] = useState(null);
+  const [stockItem, setStockItem] = useState(null);
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState('all');
@@ -68,7 +71,7 @@ export default function DonationItemTypesAdmin() {
   }
 
   async function remove(t) {
-    if (!(await confirm(`حذف صنف "${t.name}"؟ لن يتأثر ما سُجِّل به مسبقاً من تبرعات.`, { danger: true }))) return;
+    if (!(await confirm(`حذف صنف "${t.name}" وسجلّ كميته؟ لن يتأثر ما سُجِّل مسبقاً من تبرعات.`, { danger: true }))) return;
     await api(`/admin/donation-item-types/${t.id}`, { method: 'DELETE' }).catch((err) => notify(err.message));
     reload();
   }
@@ -77,10 +80,10 @@ export default function DonationItemTypesAdmin() {
     <>
       <AdminHead
         kicker="الخدمات المجتمعية"
-        title="أصناف الخدمات العينية"
-        subtitle="المواد المتوفرة للتبرع (دواء، حفاضات أطفال، حليب أطفال...) بصورتها وكميتها. تظهر هذه عند تسجيل تبرع جديد."
+        title="مخزون الخدمات العينية"
+        subtitle="المواد المتوفرة للتبرع (دواء، حفاضات أطفال، حليب أطفال...) بصورتها وكميتها. تُعدَّل الكمية يدوياً ويُحفظ كل تعديل في سجلّها."
         actions={(
-          <button type="button" className="btn primary" onClick={() => { setFormError(''); setForm(EMPTY); }}><Plus size={16} aria-hidden="true" /> صنف جديد</button>
+          <button type="button" className="btn primary" onClick={() => { setStockItem(null); setFormError(''); setForm(EMPTY); }}><Plus size={16} aria-hidden="true" /> صنف جديد</button>
         )}
       />
 
@@ -93,6 +96,10 @@ export default function DonationItemTypesAdmin() {
 
       {error && <p className="error">{error}</p>}
 
+      {stockItem && !form && (
+        <StockPanel key={stockItem.id} item={stockItem} onClose={() => setStockItem(null)} onChanged={reload} />
+      )}
+
       {form && (
         <form className="drawer-form" onSubmit={save}>
           <FormSection icon={Gift} title={form.id ? 'تعديل صنف' : 'صنف جديد'} help="الصورة وتاريخ الانتهاء اختياريان.">
@@ -100,9 +107,18 @@ export default function DonationItemTypesAdmin() {
               <label className="field"><span>الاسم</span>
                 <input required maxLength={100} value={form.name} onChange={(e) => set({ name: e.target.value })} />
               </label>
-              <label className="field"><span>الكمية</span>
-                <input type="number" min="0" value={form.quantity} onChange={(e) => set({ quantity: e.target.value === '' ? '' : Number(e.target.value) })} />
-              </label>
+              {form.id ? (
+                <div className="field"><span>الكمية</span>
+                  <p className="stock-now"><strong className="qty">{form.quantity}</strong>
+                    <button type="button" className="link" onClick={() => { setStockItem(form); setForm(null); }}>تعديل الكمية وسجلّها</button>
+                  </p>
+                </div>
+              ) : (
+                <label className="field"><span>الكمية الأولية</span>
+                  <input type="number" min="0" value={form.quantity} onChange={(e) => set({ quantity: e.target.value === '' ? '' : Number(e.target.value) })} />
+                  <small className="field-help">تُسجَّل في سجلّ الكمية.</small>
+                </label>
+              )}
             </div>
             <div className="field-row">
               <label className="field"><span>تاريخ انتهاء الصلاحية</span>
@@ -114,7 +130,7 @@ export default function DonationItemTypesAdmin() {
               </label>
             </div>
             <ImageInput label="صورة الصنف" value={form.image_url || ''} onChange={(url) => set({ image_url: url })} />
-            <label className="check"><input type="checkbox" checked={!!form.active} onChange={(e) => set({ active: e.target.checked })} /> ظاهر عند اختيار صنف</label>
+            <label className="check"><input type="checkbox" checked={!!form.active} onChange={(e) => set({ active: e.target.checked })} /> يظهر ضمن اقتراحات الأصناف</label>
             {formError && <p className="error" role="alert">{formError}</p>}
           </FormSection>
           <SaveBar>
@@ -149,7 +165,11 @@ export default function DonationItemTypesAdmin() {
                 <tr key={t.id} className={`row-${t.ex.key}`}>
                   <td><Thumb src={t.image_url} alt={t.name} /></td>
                   <td><strong>{t.name}</strong></td>
-                  <td><span className={`qty ${Number(t.quantity) <= 0 ? 'is-zero' : ''}`}>{t.quantity}</span></td>
+                  <td>
+                    <button type="button" className="qty-btn" onClick={() => { setForm(null); setStockItem(t); }} title="تعديل الكمية وعرض سجلّها">
+                      <span className={`qty ${Number(t.quantity) <= 0 ? 'is-zero' : ''}`}>{t.quantity}</span>
+                    </button>
+                  </td>
                   <td>
                     <span className={`status ${t.ex.cls}`}>
                       {t.ex.key === 'expired' && <AlertTriangle size={12} aria-hidden="true" />}
@@ -159,7 +179,8 @@ export default function DonationItemTypesAdmin() {
                   </td>
                   <td>{t.active ? 'نعم' : 'لا'}</td>
                   <td className="row-actions-icons">
-                    <IconButton icon={Pencil} label="تعديل الصنف" onClick={() => { setFormError(''); setForm({ ...t, active: !!t.active, expiry_date: t.expiry_date ? String(t.expiry_date).slice(0, 10) : '' }); }} />
+                    <IconButton icon={History} label="الكمية وسجلّها" tone="brand" onClick={() => { setForm(null); setStockItem(t); }} />
+                    <IconButton icon={Pencil} label="تعديل الصنف" onClick={() => { setStockItem(null); setFormError(''); setForm({ ...t, active: !!t.active, expiry_date: t.expiry_date ? String(t.expiry_date).slice(0, 10) : '' }); }} />
                     {isAdmin && <IconButton icon={Trash2} label="حذف الصنف" tone="danger" onClick={() => remove(t)} />}
                   </td>
                 </tr>

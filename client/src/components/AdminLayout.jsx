@@ -1,6 +1,6 @@
 import { useEffect, useState, Suspense } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
-import { LayoutDashboard, FileText, BarChart3, Siren, Image, Users, Package, ClipboardList, HandCoins, Stethoscope, Activity, MessagesSquare, Settings, UserCog, LogOut, ExternalLink, Menu, X, WandSparkles, UserRound, Ruler, Tags, Wrench, Wallet, Truck, Clock, Droplet, Gift, CalendarRange, FileSignature, HeartPulse, ShieldCheck, PackagePlus, Boxes, ScrollText, FileBarChart, UsersRound } from 'lucide-react';
+import { LayoutDashboard, FileText, BarChart3, Siren, Image, Users, Package, ClipboardList, HandCoins, Stethoscope, Activity, MessagesSquare, Settings, UserCog, LogOut, ExternalLink, Menu, X, WandSparkles, UserRound, Ruler, Tags, Wrench, Wallet, Truck, Clock, Droplet, Gift, CalendarRange, FileSignature, HeartPulse, ShieldCheck, PackagePlus, Boxes, ScrollText, FileBarChart, UsersRound, ChevronDown } from 'lucide-react';
 import { api, logout } from '../lib/api.js';
 import { useSettings } from '../App.jsx';
 import { LOGO } from '../lib/brand.js';
@@ -14,60 +14,64 @@ import { LOGO } from '../lib/brand.js';
 // Users.jsx and the route gating in server/src/routes/admin.js.
 // Any equipment permission opens the read-only pages of that section.
 const EQ_VIEW = ['equipment', 'equipment-handle', 'equipment-types'];
+// Grouped by what people do, not by table: daily work first, then reports,
+// stock, community services, and the lookup lists and system pages last.
 const GROUPS = [
-  { title: 'الرئيسية', items: [
+  { key: 'home', title: null, items: [
     ['/admin', 'نظرة عامة', LayoutDashboard, false, null],
   ] },
-  { title: 'المحتوى', items: [
+  { key: 'content', title: 'المحتوى والتواصل', items: [
     ['/admin/posts', 'المنشورات', FileText, false, 'posts'],
     ['/admin/generator', 'مولّد الصور', WandSparkles, false, 'generator'],
     ['/admin/gallery', 'معرض الصور', Image, false, 'gallery'],
-    ['/admin/team', 'الفريق', Users, false, 'team'],
     ['/admin/messages', 'الرسائل', MessagesSquare, false, 'messages'],
   ] },
-  { title: 'الميدان', items: [
-    ['/admin/mission-types', 'أنواع المهام', Siren, false, 'mission-types'],
+  { key: 'field', title: 'الفريق والعمل الميداني', items: [
+    ['/admin/team', 'أعضاء الفريق', Users, false, 'team'],
+    ['/admin/service-logs', 'سجلّ الخدمات', Activity, false, 'service-logs'],
+    ['/admin/schedule', 'جدول المناوبات', Clock, false, 'schedule'],
+    ['/admin/documents', 'المحاضر والنماذج', FileSignature, false, 'documents'],
+  ] },
+  { key: 'reports', title: 'التقارير', items: [
     ['/admin/reports', 'التقارير الشهرية', BarChart3, false, 'reports'],
     ['/admin/yearly-report', 'التقرير السنوي', CalendarRange, false, 'yearly-report'],
     ['/admin/member-reports', 'تقارير المسعفين', UserRound, false, 'member-reports'],
-    ['/admin/service-types', 'أنواع الخدمات', Stethoscope, false, 'service-types'],
-    ['/admin/service-logs', 'سجلّ الخدمات', Activity, false, 'service-logs'],
-    ['/admin/schedule', 'جدول المناوبات', Clock, false, 'schedule'],
-  ] },
-  { title: 'النماذج والمحاضر', items: [
-    ['/admin/documents', 'المحاضر والنماذج', FileSignature, false, 'documents'],
-  ] },
-  { title: 'المخزون', items: [
-    ['/admin/inventory', 'المخزون الطبي', Package, false, 'inventory'],
-    ['/admin/inventory-assets', 'الأصول الثابتة', Wrench, false, 'inventory-assets'],
-    ['/admin/inventory-units', 'وحدات القياس', Ruler, false, 'inventory-units'],
-    ['/admin/inventory-categories', 'فئات المخزون', Tags, false, 'inventory-categories'],
-    ['/admin/inventory-usage', 'سجلّ الاستخدام', ClipboardList, false, 'inventory-usage'],
-    ['/admin/loaned-items', 'العُهد', HandCoins, false, 'loaned-items'],
-    ['/admin/inventory-report', 'تقرير المخزون', BarChart3, false, 'inventory-report'],
-  ] },
-  { title: 'العُهد والتجهيزات', items: [
-    ['/admin/equipment', 'لوحة العُهد', ShieldCheck, false, EQ_VIEW],
-    ['/admin/equipment-custody', 'عُهد الأعضاء', UsersRound, false, EQ_VIEW],
-    ['/admin/equipment-issue', 'تسليم عهدة جديدة', PackagePlus, false, 'equipment-handle'],
-    ['/admin/equipment-types', 'أنواع التجهيزات والمخزون', Boxes, false, 'equipment-types'],
-    ['/admin/equipment-log', 'سجل الحركات', ScrollText, false, EQ_VIEW],
+    ['/admin/inventory-report', 'تقرير المخزون', FileBarChart, false, 'inventory-report'],
     ['/admin/equipment-reports', 'تقارير العُهد', FileBarChart, false, EQ_VIEW],
   ] },
-  { title: 'سيارة الإسعاف', items: [
+  { key: 'stock', title: 'المخزون الطبي', items: [
+    ['/admin/inventory', 'المواد الطبية', Package, false, 'inventory'],
+    ['/admin/inventory-usage', 'سجلّ الاستخدام', ClipboardList, false, 'inventory-usage'],
+    ['/admin/loaned-items', 'الإعارات', HandCoins, false, 'loaned-items'],
+    ['/admin/inventory-assets', 'الأصول الثابتة', Wrench, false, 'inventory-assets'],
+  ] },
+  { key: 'equipment', title: 'العُهد والتجهيزات', items: [
+    ['/admin/equipment', 'لوحة العُهد', ShieldCheck, false, EQ_VIEW],
+    ['/admin/equipment-issue', 'تسليم عهدة جديدة', PackagePlus, false, 'equipment-handle'],
+    ['/admin/equipment-custody', 'عُهد الأعضاء', UsersRound, false, EQ_VIEW],
+    ['/admin/equipment-log', 'سجل الحركات', ScrollText, false, EQ_VIEW],
+    ['/admin/equipment-types', 'أنواع التجهيزات والمخزون', Boxes, false, 'equipment-types'],
+  ] },
+  { key: 'ambulance', title: 'سيارة الإسعاف', items: [
     ['/admin/ambulance-finance', 'الإيرادات والمصروفات', Wallet, false, 'ambulance-finance'],
-    ['/admin/ambulance-categories', 'فئات مالية السيارة', Tags, false, 'ambulance-categories'],
     ['/admin/ambulance-assets', 'معدات السيارة', Truck, false, 'ambulance-assets'],
   ] },
-  { title: 'الخدمات المجتمعية', items: [
+  { key: 'community', title: 'الخدمات المجتمعية', items: [
+    ['/admin/community-donations', 'الخدمات العينية', Gift, false, 'community-donations'],
+    ['/admin/donation-item-types', 'مخزون الخدمات العينية', Boxes, false, 'donation-item-types'],
     ['/admin/blood-donations', 'التبرع بالدم', Droplet, false, 'blood-donations'],
     ['/admin/blood-donors', 'سجلّ متبرعي الدم', HeartPulse, false, 'blood-donations'],
-    ['/admin/community-donations', 'خدمات عينية', Gift, false, 'community-donations'],
-    ['/admin/donation-item-types', 'أصناف الخدمات العينية', Tags, false, 'donation-item-types'],
   ] },
-  { title: 'الإدارة', items: [
-    ['/admin/settings', 'الإعدادات', Settings, true, null],
-    ['/admin/users', 'المستخدمون', UserCog, true, null],
+  { key: 'lists', title: 'القوائم المرجعية', items: [
+    ['/admin/mission-types', 'أنواع المهام', Siren, false, 'mission-types'],
+    ['/admin/service-types', 'أنواع الخدمات', Stethoscope, false, 'service-types'],
+    ['/admin/inventory-categories', 'فئات المخزون', Tags, false, 'inventory-categories'],
+    ['/admin/inventory-units', 'وحدات القياس', Ruler, false, 'inventory-units'],
+    ['/admin/ambulance-categories', 'فئات مالية السيارة', Tags, false, 'ambulance-categories'],
+  ] },
+  { key: 'system', title: 'النظام', items: [
+    ['/admin/users', 'المستخدمون والصلاحيات', UserCog, true, null],
+    ['/admin/settings', 'إعدادات الموقع', Settings, true, null],
   ] },
 ];
 
@@ -83,6 +87,15 @@ export default function AdminLayout() {
   const { settings } = useSettings();
   const [user, setUser] = useState(null);
   const [open, setOpen] = useState(false);
+  // Sections the user folded away, remembered on this device.
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('risala.nav.collapsed') || '[]'); } catch { return []; }
+  });
+  const toggleGroup = (key) => setCollapsed((list) => {
+    const next = list.includes(key) ? list.filter((k) => k !== key) : [...list, key];
+    try { localStorage.setItem('risala.nav.collapsed', JSON.stringify(next)); } catch { /* private mode */ }
+    return next;
+  });
 
   useEffect(() => {
     api('/auth/me')
@@ -129,15 +142,30 @@ export default function AdminLayout() {
           {GROUPS.map((g) => {
             const items = g.items.filter(canSee);
             if (items.length === 0) return null;
+            const links = items.map(([to, label, Icon]) => (
+              <NavLink key={to} to={to} end={to === '/admin'}>
+                <Icon size={18} aria-hidden="true" />
+                <span>{label}</span>
+              </NavLink>
+            ));
+            if (!g.title) return <div key={g.key} className="admin-nav-group">{links}</div>;
+            // The section holding the open page always stays open.
+            const current = items.includes(entry);
+            const isOpen = current || !collapsed.includes(g.key);
             return (
-              <div key={g.title} className="admin-nav-group">
-                <p className="admin-nav-title">{g.title}</p>
-                {items.map(([to, label, Icon]) => (
-                  <NavLink key={to} to={to} end={to === '/admin'}>
-                    <Icon size={18} aria-hidden="true" />
-                    <span>{label}</span>
-                  </NavLink>
-                ))}
+              <div key={g.key} className={`admin-nav-group${isOpen ? ' is-open' : ''}${current ? ' is-current' : ''}`}>
+                <button
+                  type="button"
+                  className="admin-nav-title"
+                  aria-expanded={isOpen}
+                  aria-controls={`nav-${g.key}`}
+                  onClick={() => !current && toggleGroup(g.key)}
+                >
+                  <span>{g.title}</span>
+                  <small className="admin-nav-count">{items.length}</small>
+                  <ChevronDown size={14} aria-hidden="true" className="admin-nav-chevron" />
+                </button>
+                <div id={`nav-${g.key}`} className="admin-nav-items" hidden={!isOpen}>{links}</div>
               </div>
             );
           })}

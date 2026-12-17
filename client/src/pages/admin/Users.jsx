@@ -8,33 +8,29 @@ import { api } from '../../lib/api.js';
 // Keep in sync with MODULE_KEYS in server/src/routes/admin.js and the nav
 // paths (and pageKey column) in AdminLayout.jsx.
 const PAGE_GROUPS = [
-  ['المحتوى', [
+  ['المحتوى والتواصل', [
     ['posts', 'المنشورات'],
     ['generator', 'مولّد الصور'],
     ['gallery', 'معرض الصور (عرض فقط)'],
-    ['team', 'الفريق (عرض فقط)'],
     ['messages', 'الرسائل'],
   ]],
-  ['الميدان', [
-    ['mission-types', 'أنواع المهام'],
+  ['الفريق والعمل الميداني', [
+    ['team', 'أعضاء الفريق (عرض فقط)'],
+    ['service-logs', 'سجلّ الخدمات'],
+    ['schedule', 'جدول المناوبات'],
+    ['documents', 'المحاضر والنماذج'],
+  ]],
+  ['التقارير', [
     ['reports', 'التقارير الشهرية'],
     ['yearly-report', 'التقرير السنوي'],
     ['member-reports', 'تقارير المسعفين'],
-    ['service-types', 'أنواع الخدمات'],
-    ['service-logs', 'سجلّ الخدمات'],
-    ['schedule', 'جدول المناوبات'],
-  ]],
-  ['النماذج والمحاضر', [
-    ['documents', 'المحاضر والنماذج'],
-  ]],
-  ['المخزون', [
-    ['inventory', 'المخزون الطبي'],
-    ['inventory-assets', 'الأصول الثابتة'],
-    ['inventory-units', 'وحدات القياس'],
-    ['inventory-categories', 'فئات المخزون'],
-    ['inventory-usage', 'سجلّ الاستخدام'],
-    ['loaned-items', 'العُهد'],
     ['inventory-report', 'تقرير المخزون'],
+  ]],
+  ['المخزون الطبي', [
+    ['inventory', 'المواد الطبية'],
+    ['inventory-usage', 'سجلّ الاستخدام'],
+    ['loaned-items', 'الإعارات'],
+    ['inventory-assets', 'الأصول الثابتة'],
   ]],
   ['العُهد والتجهيزات', [
     ['equipment', 'عرض العُهد والتقارير (قراءة فقط)'],
@@ -43,13 +39,19 @@ const PAGE_GROUPS = [
   ]],
   ['سيارة الإسعاف', [
     ['ambulance-finance', 'الإيرادات والمصروفات'],
-    ['ambulance-categories', 'فئات مالية السيارة'],
     ['ambulance-assets', 'معدات السيارة'],
   ]],
   ['الخدمات المجتمعية', [
-    ['blood-donations', 'التبرع بالدم'],
-    ['community-donations', 'خدمات عينية'],
-    ['donation-item-types', 'أصناف الخدمات العينية'],
+    ['community-donations', 'الخدمات العينية'],
+    ['donation-item-types', 'مخزون الخدمات العينية'],
+    ['blood-donations', 'التبرع بالدم وسجلّ المتبرعين'],
+  ]],
+  ['القوائم المرجعية', [
+    ['mission-types', 'أنواع المهام'],
+    ['service-types', 'أنواع الخدمات'],
+    ['inventory-categories', 'فئات المخزون'],
+    ['inventory-units', 'وحدات القياس'],
+    ['ambulance-categories', 'فئات مالية السيارة'],
   ]],
 ];
 // Editors can add and edit on the pages they are given; deleting, publishing,

@@ -1124,9 +1124,8 @@ router.get('/reports/community-donations', wrap(async (req, res) => {
 
   const donations = await query(
     `SELECT d.id, d.item_detail, d.quantity, d.recipient_name, d.donation_date,
-            it.name AS item_type_name, tm.name AS team_member_name
+            d.item_name AS item_type_name, tm.name AS team_member_name
      FROM dbo.CommunityDonations d
-     JOIN dbo.DonationItemTypes it ON it.id = d.item_type_id
      LEFT JOIN dbo.TeamMembers tm ON tm.id = d.team_member_id
      WHERE CAST(strftime('%Y', d.donation_date) AS INTEGER) = @year AND CAST(strftime('%m', d.donation_date) AS INTEGER) = @month
      ORDER BY d.donation_date`,
@@ -1512,11 +1511,18 @@ router.post('/donation-item-types', wrap(async (req, res) => {
   const t = readDonationItem(req.body);
   if (!t.name) return res.status(400).json({ error: 'اسم الصنف مطلوب' });
   try {
-    const [row] = await query(
-      `INSERT INTO dbo.DonationItemTypes (name, image_url, quantity, expiry_date, sort_order)
-       OUTPUT INSERTED.id VALUES (@name, @image_url, @quantity, @expiry_date, @sort_order)`,
-      t
-    );
+    const row = await transaction(async () => {
+      const [created] = await query(
+        `INSERT INTO dbo.DonationItemTypes (name, image_url, quantity, expiry_date, sort_order)
+         OUTPUT INSERTED.id VALUES (@name, @image_url, @quantity, @expiry_date, @sort_order)`,
+        t
+      );
+      if (t.quantity) {
+        await query(`INSERT INTO dbo.DonationItemStockLog (item_type_id, change, quantity_after, reason, created_by)
+          VALUES (@id, @q, @q, 'الكمية الأولية', @uid)`, { id: created.id, q: t.quantity, uid: req.user.id });
+      }
+      return created;
+    });
     res.status(201).json({ id: row.id });
   } catch (err) {
     if (err.kind === 'unique_violation') return res.status(409).json({ error: 'هذا الصنف موجود مسبقاً' });
@@ -1528,11 +1534,51 @@ router.put('/donation-item-types/:id', wrap(async (req, res) => {
   const id = idParam(req);
   const t = readDonationItem(req.body);
   if (!id || !t.name) return res.status(400).json({ error: 'اسم الصنف مطلوب' });
-  await query(`
-    UPDATE dbo.DonationItemTypes SET name = @name, image_url = @image_url, quantity = @quantity,
-      expiry_date = @expiry_date, sort_order = @sort_order, active = @active WHERE id = @id`,
-    { ...t, id });
+  // The quantity is not edited here: it changes only through /adjust, so
+  // every change is in the history.
+  try {
+    await query(`
+      UPDATE dbo.DonationItemTypes SET name = @name, image_url = @image_url,
+        expiry_date = @expiry_date, sort_order = @sort_order, active = @active WHERE id = @id`,
+      { ...t, id });
+  } catch (err) {
+    if (err.kind === 'unique_violation') return res.status(409).json({ error: 'هذا الصنف موجود مسبقاً' });
+    throw err;
+  }
   res.json({ ok: true });
+}));
+
+// Manual stock change: add (received), remove (given out, damaged, expired)
+// or set (after a count). A reason is required so the history explains it.
+router.post('/donation-item-types/:id/adjust', wrap(async (req, res) => {
+  const id = idParam(req);
+  const mode = ['add', 'remove', 'set'].includes(req.body.mode) ? req.body.mode : null;
+  const amount = Number(req.body.amount);
+  const reason = str(req.body.reason, 300);
+  if (!id || !mode) return res.status(400).json({ error: 'اختر نوع التعديل' });
+  if (!Number.isInteger(amount) || amount < 0 || (mode !== 'set' && amount === 0)) return res.status(400).json({ error: 'الكمية غير صالحة' });
+  if (!reason) return res.status(400).json({ error: 'سبب التعديل مطلوب' });
+  const rows = await query('SELECT quantity FROM dbo.DonationItemTypes WHERE id = @id', { id });
+  if (!rows.length) return res.status(404).json({ error: 'الصنف غير موجود' });
+  const before = rows[0].quantity;
+  const after = mode === 'add' ? before + amount : mode === 'remove' ? before - amount : amount;
+  if (after < 0) return res.status(400).json({ error: `لا يمكن سحب أكثر من المتوفر (${before})` });
+  if (after === before) return res.status(400).json({ error: 'الكمية لم تتغيّر' });
+  await transaction(async () => {
+    await query('UPDATE dbo.DonationItemTypes SET quantity = @after WHERE id = @id', { id, after });
+    await query(`INSERT INTO dbo.DonationItemStockLog (item_type_id, change, quantity_after, reason, created_by)
+      VALUES (@id, @change, @after, @reason, @uid)`, { id, change: after - before, after, reason, uid: req.user.id });
+  });
+  res.json({ ok: true, quantity: after });
+}));
+
+router.get('/donation-item-types/:id/history', wrap(async (req, res) => {
+  const id = idParam(req);
+  if (!id) return res.status(404).json({ error: 'غير موجود' });
+  res.json(await query(`
+    SELECT l.id, l.change, l.quantity_after, l.reason, l.created_at, u.display_name AS created_by_name
+    FROM dbo.DonationItemStockLog l LEFT JOIN dbo.Users u ON u.id = l.created_by
+    WHERE l.item_type_id = @id ORDER BY l.id DESC LIMIT 200`, { id }));
 }));
 
 router.delete('/donation-item-types/:id', adminOnly, wrap(async (req, res) => {
@@ -1541,7 +1587,7 @@ router.delete('/donation-item-types/:id', adminOnly, wrap(async (req, res) => {
   try {
     await query('DELETE FROM dbo.DonationItemTypes WHERE id = @id', { id });
   } catch (err) {
-    if (err.kind === 'fk_violation') return res.status(409).json({ error: 'لا يمكن حذف هذا الصنف لوجود تبرعات مرتبطة به. يمكنك إخفاؤه بدلاً من حذفه.' });
+    if (err.kind === 'fk_violation') return res.status(409).json({ error: 'لا يمكن حذف هذا الصنف. يمكنك إخفاؤه بدلاً من حذفه.' });
     throw err;
   }
   res.json({ ok: true });
@@ -1550,10 +1596,10 @@ router.delete('/donation-item-types/:id', adminOnly, wrap(async (req, res) => {
 // ---------- community donations (in-kind aid handed out: medicine, diapers, formula...) ----------
 router.get('/community-donations', wrap(async (req, res) => {
   res.json(await query(`
-    SELECT d.id, d.item_type_id, it.name AS item_type_name, d.item_detail, d.quantity, d.team_member_id, tm.name AS team_member_name,
-           d.recipient_name, d.donation_date, d.notes, d.created_at, u.display_name AS created_by_name
+    SELECT d.id, d.item_name, d.item_name AS item_type_name, d.item_detail, d.quantity, d.team_member_id,
+           tm.name AS team_member_name, d.recipient_name, d.donation_date, d.notes, d.created_at,
+           u.display_name AS created_by_name
     FROM dbo.CommunityDonations d
-    JOIN dbo.DonationItemTypes it ON it.id = d.item_type_id
     LEFT JOIN dbo.TeamMembers tm ON tm.id = d.team_member_id
     LEFT JOIN dbo.Users u ON u.id = d.created_by
     ORDER BY d.donation_date DESC, d.id DESC`));
@@ -1561,86 +1607,49 @@ router.get('/community-donations', wrap(async (req, res) => {
 
 const missingMember = async (id) => !!id && !(await query('SELECT id FROM dbo.TeamMembers WHERE id = @id', { id })).length;
 
+// The item is typed freely (the form suggests names from the item list) and
+// a donation never changes stock: quantities on the item list are adjusted
+// by hand, with a history.
+function readCommunityDonation(b) {
+  return {
+    item_name: str(b.item_name, 150),
+    item_detail: str(b.item_detail, 150),
+    team_member_id: posId(b.team_member_id),
+    recipient_name: str(b.recipient_name, 150),
+    donation_date: dateOnly(b.donation_date),
+    notes: str(b.notes, 500),
+    quantity: Number.isInteger(Number(b.quantity)) && Number(b.quantity) > 0 ? Number(b.quantity) : 1,
+  };
+}
+
 router.post('/community-donations', wrap(async (req, res) => {
-  const item_type_id = Number(req.body.item_type_id);
-  const item_detail = str(req.body.item_detail, 150);
-  const team_member_id = Number(req.body.team_member_id) || null;
-  const recipient_name = str(req.body.recipient_name, 150);
-  const donation_date = dateOnly(req.body.donation_date);
-  const notes = str(req.body.notes, 500);
-  const quantity = Number.isInteger(Number(req.body.quantity)) && Number(req.body.quantity) > 0 ? Number(req.body.quantity) : 1;
-  if (!Number.isInteger(item_type_id) || item_type_id <= 0 || !donation_date) {
-    return res.status(400).json({ error: 'الصنف والتاريخ مطلوبان' });
-  }
-
-  const items = await query('SELECT quantity FROM dbo.DonationItemTypes WHERE id = @id', { id: item_type_id });
-  if (!items.length) return res.status(404).json({ error: 'الصنف غير موجود' });
-  if (items[0].quantity < quantity) return res.status(400).json({ error: `الكمية المتوفرة من هذا الصنف ${items[0].quantity} فقط` });
-
-  if (await missingMember(team_member_id)) return res.status(400).json({ error: 'العضو المختار غير موجود' });
-
-  const row = await transaction(async () => {
-    await query('UPDATE dbo.DonationItemTypes SET quantity = quantity - @q WHERE id = @id', { id: item_type_id, q: quantity });
-    const [created] = await query(`
-      INSERT INTO dbo.CommunityDonations (item_type_id, item_detail, quantity, team_member_id, recipient_name, donation_date, notes, created_by)
-      OUTPUT INSERTED.id VALUES (@item_type_id, @item_detail, @quantity, @team_member_id, @recipient_name, @donation_date, @notes, @uid)`,
-      { item_type_id, item_detail, quantity, team_member_id, recipient_name, donation_date, notes, uid: req.user.id });
-    return created;
-  });
+  const d = readCommunityDonation(req.body);
+  if (!d.item_name || !d.donation_date) return res.status(400).json({ error: 'الصنف والتاريخ مطلوبان' });
+  if (await missingMember(d.team_member_id)) return res.status(400).json({ error: 'العضو المختار غير موجود' });
+  const [row] = await query(`
+    INSERT INTO dbo.CommunityDonations (item_name, item_detail, quantity, team_member_id, recipient_name, donation_date, notes, created_by)
+    OUTPUT INSERTED.id VALUES (@item_name, @item_detail, @quantity, @team_member_id, @recipient_name, @donation_date, @notes, @uid)`,
+    { ...d, uid: req.user.id });
   res.status(201).json({ id: row.id });
 }));
 
 router.put('/community-donations/:id', wrap(async (req, res) => {
   const id = idParam(req);
-  const item_type_id = Number(req.body.item_type_id);
-  const item_detail = str(req.body.item_detail, 150);
-  const team_member_id = Number(req.body.team_member_id) || null;
-  const recipient_name = str(req.body.recipient_name, 150);
-  const donation_date = dateOnly(req.body.donation_date);
-  const notes = str(req.body.notes, 500);
-  const quantity = Number.isInteger(Number(req.body.quantity)) && Number(req.body.quantity) > 0 ? Number(req.body.quantity) : 1;
-  if (!id || !Number.isInteger(item_type_id) || item_type_id <= 0 || !donation_date) {
-    return res.status(400).json({ error: 'الصنف والتاريخ مطلوبان' });
-  }
-
-  const existing = await query('SELECT item_type_id, quantity FROM dbo.CommunityDonations WHERE id = @id', { id });
+  const d = readCommunityDonation(req.body);
+  if (!id || !d.item_name || !d.donation_date) return res.status(400).json({ error: 'الصنف والتاريخ مطلوبان' });
+  if (await missingMember(d.team_member_id)) return res.status(400).json({ error: 'العضو المختار غير موجود' });
+  const existing = await query('SELECT id FROM dbo.CommunityDonations WHERE id = @id', { id });
   if (!existing.length) return res.status(404).json({ error: 'غير موجود' });
-  const prev = existing[0];
-
-  const target = await query('SELECT quantity FROM dbo.DonationItemTypes WHERE id = @id', { id: item_type_id });
-  if (!target.length) return res.status(404).json({ error: 'الصنف غير موجود' });
-  // Editing in place on the same item gives back what this donation already
-  // drew before checking, so the same amount can be re-entered.
-  const available = target[0].quantity + (item_type_id === prev.item_type_id ? prev.quantity : 0);
-  if (available < quantity) return res.status(400).json({ error: `الكمية المتوفرة من هذا الصنف ${available} فقط` });
-
-  if (await missingMember(team_member_id)) return res.status(400).json({ error: 'العضو المختار غير موجود' });
-
-  await transaction(async () => {
-    await query('UPDATE dbo.DonationItemTypes SET quantity = quantity + @q WHERE id = @id', { id: prev.item_type_id, q: prev.quantity });
-    await query('UPDATE dbo.DonationItemTypes SET quantity = quantity - @q WHERE id = @id', { id: item_type_id, q: quantity });
-    await query(`
-      UPDATE dbo.CommunityDonations SET item_type_id = @item_type_id, item_detail = @item_detail, quantity = @quantity,
-        team_member_id = @team_member_id, recipient_name = @recipient_name, donation_date = @donation_date, notes = @notes
-      WHERE id = @id`,
-      { id, item_type_id, item_detail, quantity, team_member_id, recipient_name, donation_date, notes });
-  });
+  await query(`
+    UPDATE dbo.CommunityDonations SET item_name = @item_name, item_detail = @item_detail, quantity = @quantity,
+      team_member_id = @team_member_id, recipient_name = @recipient_name, donation_date = @donation_date, notes = @notes
+    WHERE id = @id`, { ...d, id });
   res.json({ ok: true });
 }));
 
 router.delete('/community-donations/:id', adminOnly, wrap(async (req, res) => {
   const id = idParam(req);
-  if (id) {
-    // Deleting a donation record (correcting a mistake) restores the stock it drew.
-    const rows = await query('SELECT item_type_id, quantity FROM dbo.CommunityDonations WHERE id = @id', { id });
-    if (rows.length) {
-      await transaction(async () => {
-        await query('UPDATE dbo.DonationItemTypes SET quantity = quantity + @q WHERE id = @item',
-          { q: rows[0].quantity, item: rows[0].item_type_id });
-        await query('DELETE FROM dbo.CommunityDonations WHERE id = @id', { id });
-      });
-    }
-  }
+  if (id) await query('DELETE FROM dbo.CommunityDonations WHERE id = @id', { id });
   res.json({ ok: true });
 }));
 

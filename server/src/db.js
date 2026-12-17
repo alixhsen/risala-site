@@ -30,12 +30,15 @@ function addMissingColumns(conn) {
   }
 }
 
+const { migrateTables } = require('./migrations');
+
 let db = null;
 function getDb() {
   if (!db) {
     db = new DatabaseSync(DB_PATH);
     db.exec('PRAGMA foreign_keys = ON');
     addMissingColumns(db);
+    migrateTables(db);
   }
   return db;
 }

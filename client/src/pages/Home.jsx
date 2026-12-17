@@ -16,7 +16,6 @@ import NewsRow from '../components/NewsRow.jsx';
 import GalleryTile from '../components/GalleryTile.jsx';
 import Lightbox from '../components/Lightbox.jsx';
 import useReveal from '../hooks/useReveal.js';
-import useCountUp from '../hooks/useCountUp.js';
 import { formatDate, formatWeekday, formatDayMonth, formatTime, todayIso } from '../lib/api.js';
 import { waLink } from '../lib/links.js';
 import { LOGO } from '../lib/brand.js';
@@ -28,25 +27,25 @@ const SERVICES = [
   [Megaphone, 'تغطية وتوعية', 'مواكبة المناسبات، ودورات إسعافات أولية وتوعية للأهالي.'],
 ];
 
-// Centered section header used on every home section: pill kicker, title, optional lead, gold rule.
-function SecHead({ icon, kicker, title, lead }) {
+// Section header used on every home section: kicker, title and lead on the
+// start side, an optional "see all" link on the end side.
+function SecHead({ icon, kicker, title, lead, light, link }) {
   return (
-    <div className="sec-head">
-      <Kicker icon={icon}>{kicker}</Kicker>
-      <h2>{title}</h2>
-      {lead && <p className="sec-lead">{lead}</p>}
-      <span className="sec-rule" aria-hidden="true" />
+    <div className={`sec-head${light ? ' light' : ''}`}>
+      <div className="sec-head-text">
+        <Kicker icon={icon} light={light}>{kicker}</Kicker>
+        <h2>{title}</h2>
+        {lead && <p className="sec-lead">{lead}</p>}
+      </div>
+      {link && (
+        <Link className={`sec-head-link${light ? ' light' : ''}`} to={link[0]}>
+          {link[1]} <ArrowLeft size={16} aria-hidden="true" />
+        </Link>
+      )}
     </div>
   );
 }
 
-function MoreLink({ to, children }) {
-  return (
-    <div className="more-link">
-      <Link className="btn outline" to={to}>{children} <ArrowLeft size={16} aria-hidden="true" /></Link>
-    </div>
-  );
-}
 
 function ServiceCard({ icon: Icon, title, text, i }) {
   const ref = useReveal();
@@ -90,16 +89,6 @@ function ShiftDay({ shift, isToday }) {
   );
 }
 
-function ImpactStat({ value, label, Icon, i }) {
-  const [ref, display] = useCountUp(value);
-  return (
-    <article ref={ref} className="impact-stat">
-      <span className="impact-icon"><Icon size={22} aria-hidden="true" /></span>
-      <strong className="impact-value">{display}</strong>
-      <span className="impact-label">{label}</span>
-    </article>
-  );
-}
 
 export default function Home() {
   useTitle();
@@ -133,12 +122,12 @@ export default function Home() {
 
   return (
     <>
-      <Hero settings={settings} />
+      <Hero settings={settings} stats={stats} />
 
       {/* ================= SERVICES ================= */}
       <section className="section" id="services">
         <div className="wrap">
-          <SecHead icon={ClipboardList} kicker="خدماتنا" title="ماذا نقدّم" lead="خدمات ميدانية وطبية، بجاهزية الفريق وتدريبه المستمر." />
+          <SecHead icon={ClipboardList} kicker="خدماتنا" title="ماذا نقدّم" lead="خدمات ميدانية وطبية، بجاهزية الفريق وتدريبه المستمر." link={['/about', 'تعرّف إلينا']} />
           <div className="service-grid">
             {SERVICES.map(([Icon, title, text], i) => <ServiceCard key={title} icon={Icon} title={title} text={text} i={i} />)}
           </div>
@@ -176,14 +165,7 @@ export default function Home() {
       {featured && (
         <section className="section" id="missions">
           <div className="wrap">
-            <div className="section-head">
-              <div>
-                <Kicker icon={Siren}>آخر العمليات</Kicker>
-                <h2>أحدث المهام</h2>
-                <p className="section-head-lead">سجلّ حيّ لعمليات الفريق الميدانية، موثّقة بتاريخها ونوعها وفريق الاستجابة فور انتهائها.</p>
-              </div>
-              <Link to="/missions">كل المهام <ArrowLeft size={15} aria-hidden="true" /></Link>
-            </div>
+            <SecHead icon={Siren} kicker="آخر العمليات" title="أحدث المهام" lead="سجلّ حيّ لعمليات الفريق الميدانية، موثّقة بتاريخها ونوعها وفريق الاستجابة فور انتهائها." link={['/missions', 'كل المهام']} />
 
             <div className="mission-board">
               <Link ref={featuredRef} to={`/missions/${featured.id}`} className="mission-lead reveal">
@@ -236,46 +218,20 @@ export default function Home() {
       {activities.data.length > 0 && (
         <section className="section soft" id="activities">
           <div className="wrap">
-            <SecHead icon={ShieldCheck} kicker="تدريب وتوعية" title="أحدث الأنشطة" lead="دورات ومناورات وفعاليات ميدانية، توثّق جاهزية الفريق المستمرة." />
+            <SecHead icon={ShieldCheck} kicker="تدريب وتوعية" title="أحدث الأنشطة" lead="دورات ومناورات وفعاليات ميدانية، توثّق جاهزية الفريق المستمرة." link={['/activities', 'كل الأنشطة']} />
             <div className="post-grid">
               {activities.data.map((p) => <PostCard key={p.id} post={p} />)}
             </div>
-            <MoreLink to="/activities">كل الأنشطة</MoreLink>
           </div>
         </section>
       )}
 
-      {/* ================= STATS ================= */}
-      {stats.length > 0 && (
-        <section className="impact" id="impact">
-          <div className="wrap impact-inner">
-            <div className="impact-head">
-              <Kicker icon={BarChart3} light>بالأرقام</Kicker>
-              <h2>أثرنا الميداني</h2>
-              <p>أرقام تعكس حجم العمل الميداني الذي يقوم به الفريق.</p>
-            </div>
-            <div className="impact-grid">
-              {stats.map(([n, label, Icon], i) => <ImpactStat key={label} value={n} label={label} Icon={Icon} i={i} />)}
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* ================= TEAM ================= */}
       {team.data.length > 0 && (
         <section className="team-band" id="team">
           <div className="wrap">
-            <div className="team-band-head">
-              <div>
-                <Kicker icon={Users} light>فريق العمل</Kicker>
-                <h2>فريقنا</h2>
-                <p>الوجوه التي تقف خلف كل استجابة ميدانية وكل مهمة ننجزها.</p>
-              </div>
-              <div className="team-band-side">
-                <span className="team-band-count">{team.data.length} عضو</span>
-                <Link className="btn ghost-dark" to="/team">عرض الفريق كاملاً <ArrowLeft size={16} aria-hidden="true" /></Link>
-              </div>
-            </div>
+            <SecHead icon={Users} kicker="فريق العمل" title="فريقنا" lead={`الوجوه التي تقف خلف كل استجابة ميدانية وكل مهمة ننجزها · ${team.data.length} عضواً`} light link={['/team', 'عرض الفريق كاملاً']} />
             <div className="team-band-grid">
               {team.data.map((m, i) => <TeamCard key={m.id} member={m} i={i} />)}
             </div>
@@ -287,11 +243,10 @@ export default function Home() {
       {news.data.length > 0 && (
         <section className="section" id="news">
           <div className="wrap">
-            <SecHead icon={Newspaper} kicker="آخر المستجدات" title="الأخبار والإعلانات" />
+            <SecHead icon={Newspaper} kicker="آخر المستجدات" title="الأخبار والإعلانات" link={['/news', 'كل الأخبار']} />
             <div className="news-list">
               {news.data.map((p, i) => <NewsRow key={p.id} post={p} i={i} />)}
             </div>
-            <MoreLink to="/news">كل الأخبار</MoreLink>
           </div>
         </section>
       )}
@@ -300,13 +255,7 @@ export default function Home() {
       {gallery.data.length > 0 && (
         <section className="section soft" id="gallery">
           <div className="wrap">
-            <div className="gallery-head">
-              <div>
-                <Kicker icon={Camera}>لقطات من الميدان</Kicker>
-                <h2>معرض الصور</h2>
-              </div>
-              <Link className="btn outline" to="/gallery">كل الصور <ArrowLeft size={16} aria-hidden="true" /></Link>
-            </div>
+            <SecHead icon={Camera} kicker="لقطات من الميدان" title="معرض الصور" link={['/gallery', 'كل الصور']} />
             <div className="gallery-grid">
               {gallery.data.slice(0, 6).map((g, i) => (
                 <GalleryTile key={g.id} photo={g} i={i} large={i === 0} onOpen={setViewer} />
@@ -317,48 +266,35 @@ export default function Home() {
         </section>
       )}
 
-      {/* ================= DONATE ================= */}
-      <section className="section">
+      {/* ================= GET INVOLVED: blood + channel ================= */}
+      <section className="section" id="involved">
         <div className="wrap">
-          <div ref={donateRef} className="donate reveal">
-            <span className="donate-icon"><Droplet size={36} aria-hidden="true" /></span>
-            <div>
-              <Kicker icon={HeartPulse}>تبرّع بالدم</Kicker>
-              <h2>ساهم، تبرّع، أنقذ حياة</h2>
+          <SecHead icon={HeartPulse} kicker="شارك معنا" title="كن جزءاً من الرسالة" />
+          <div className={`engage-grid${settings.whatsapp_channel ? '' : ' single'}`}>
+            <article ref={donateRef} className="engage-card blood reveal">
+              <span className="engage-icon"><Droplet size={28} aria-hidden="true" /></span>
+              <h3>ساهم، تبرّع، أنقذ حياة</h3>
               <p>بحاجة إلى دم الآن؟ اتصل بنا مباشرة لنراجع قائمة المتبرعين المتاحين. أو سجّل بياناتك لتكون من ضمن المتبرعين الجاهزين عند الحاجة.</p>
-            </div>
-            <div className="actions">
-              {donateCallNumbers.map((n) => (
-                <a key={n} className="btn hi" href={`tel:${n}`}><Phone size={16} aria-hidden="true" /> <bdi>{n}</bdi></a>
-              ))}
-              <Link className="btn primary" to="/blood-donation">
-                سجّل كمتبرع <ArrowLeft size={16} aria-hidden="true" />
-              </Link>
-            </div>
+              <div className="actions">
+                <Link className="btn primary" to="/blood-donation">سجّل كمتبرع <ArrowLeft size={16} aria-hidden="true" /></Link>
+                {donateCallNumbers.map((n) => (
+                  <a key={n} className="btn hi-soft" href={`tel:${n}`}><Phone size={16} aria-hidden="true" /> <bdi>{n}</bdi></a>
+                ))}
+              </div>
+            </article>
+            {settings.whatsapp_channel && (
+              <article ref={channelRef} className="engage-card channel reveal">
+                <span className="engage-icon"><FaWhatsapp size={28} aria-hidden="true" /></span>
+                <h3>تابعنا على قناة واتساب</h3>
+                <p>آخر الأخبار والإعلانات والمهام مباشرة على هاتفك، بدون أن تفوّتك أي مستجدّات.</p>
+                <div className="actions">
+                  <a className="btn primary" href={settings.whatsapp_channel} target="_blank" rel="noreferrer">انضم إلى القناة <ArrowLeft size={16} aria-hidden="true" /></a>
+                </div>
+              </article>
+            )}
           </div>
         </div>
       </section>
-
-      {/* ================= WHATSAPP CHANNEL ================= */}
-      {settings.whatsapp_channel && (
-        <section className="section">
-          <div className="wrap">
-            <div ref={channelRef} className="donate channel reveal">
-              <span className="donate-icon channel-icon"><FaWhatsapp size={38} aria-hidden="true" /></span>
-              <div>
-                <Kicker icon={MessageCircle}>قناتنا على واتساب</Kicker>
-                <h2>تابعنا على القناة</h2>
-                <p>آخر الأخبار والإعلانات والمهام مباشرة على هاتفك، بدون أن تفوّتك أي مستجدّات.</p>
-              </div>
-              <div className="actions">
-                <a className="btn primary" href={settings.whatsapp_channel} target="_blank" rel="noreferrer">
-                  انضم إلى القناة <ArrowLeft size={16} aria-hidden="true" />
-                </a>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* ================= EMERGENCY ================= */}
       <section className="emergency">

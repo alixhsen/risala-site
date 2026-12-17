@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS Users (
   role          TEXT NOT NULL CHECK (role IN ('admin','editor')),
   active        INTEGER NOT NULL DEFAULT 1,
   created_at    TEXT NOT NULL DEFAULT (datetime('now')),
-  permissions   TEXT
+  permissions   TEXT,
+  password_changed_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS Settings (

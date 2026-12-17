@@ -18,7 +18,7 @@
 const express = require('express');
 const { getDb } = require('../db');
 const { adminOnly, requireModule } = require('../auth');
-const { wrap, str, dateOnly, idParam } = require('../util');
+const { wrap, str, dateOnly, idParam, localToday } = require('../util');
 
 const router = express.Router();
 
@@ -38,7 +38,7 @@ const MEMBER_STATUS = {
 const RETURN_CONDITIONS = ['good', 'needs_maintenance', 'damaged'];
 
 const bad = (message, status = 400) => Object.assign(new Error(message), { status });
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localToday();
 const posInt = (v) => {
   const n = Number(v);
   return Number.isInteger(n) && n > 0 ? n : null;

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, ImageOff, RotateCcw } from 'lucide-react';
 import { drawSocial, loadImage, instagramHandle } from '../lib/cover.js';
+import { designByKey, savedDesign, saveDesign, loadDesignFonts } from '../lib/designs.js';
+import DesignPicker from './DesignPicker.jsx';
 
 // A single generated image: a canvas preview plus its own download button.
 // Dragging the preview slides the shared photo crop (both cards use the
@@ -63,10 +65,13 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
   const [logo, setLogo] = useState(null);
   const [fontsReady, setFontsReady] = useState(false);
   const [crop, setCrop] = useState({ zoom: 1, posX: 0, posY: 0 });
+  const [designKey, setDesignKey] = useState(savedDesign);
+  const design = designByKey(designKey);
+  const pickDesign = (key) => { saveDesign(key); setDesignKey(key); };
 
   useEffect(() => {
     let alive = true;
-    Promise.all(['400', '700', '900'].map((w) => document.fonts.load(`${w} 40px "Cairo"`, 'نشاط')))
+    Promise.all([...['400', '700', '900'].map((w) => document.fonts.load(`${w} 40px "Cairo"`, 'نشاط')), loadDesignFonts()])
       .catch(() => {})
       .then(() => alive && setFontsReady(true));
     return () => { alive = false; };
@@ -121,9 +126,20 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
     phone: settings.phone, instagramHandle: instagramHandle(settings.instagram),
     dateLabel,
   };
+  const people = (names || []).filter(Boolean);
+  const drawFirst = design
+    ? (ctx) => design.cover(ctx, 1080, 1350, { ...base, title, typeLabel, summary })
+    : (ctx) => drawSocial(ctx, 1080, 1350, { ...base, title, typeLabel, body: summary });
+  const drawSecond = design
+    ? (ctx) => design.card(ctx, 1080, 1350, { ...base, title, typeLabel, names: people, body })
+    : (ctx) => drawSocial(ctx, 1080, 1350, { ...base, body, names });
 
   return (
     <div className="social-generated">
+      <div className="social-design">
+        <p>نمط التصميم</p>
+        <DesignPicker value={designKey} onChange={pickDesign} />
+      </div>
       <div className="social-zoom">
         <span>تكبير الصورة</span>
         <input
@@ -144,7 +160,7 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
           text="الغلاف مع العنوان والتاريخ والملخّص"
           fileSuffix="غلاف"
           fileBase={title}
-          draw={(ctx) => drawSocial(ctx, 1080, 1350, { ...base, title, typeLabel, body: summary })}
+          draw={drawFirst}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -154,7 +170,7 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
           text="نفس التصميم - التاريخ، الفريق والتفاصيل الكاملة"
           fileSuffix="تفاصيل"
           fileBase={title}
-          draw={(ctx) => drawSocial(ctx, 1080, 1350, { ...base, body, names })}
+          draw={drawSecond}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}

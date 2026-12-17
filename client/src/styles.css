@@ -1550,6 +1550,15 @@ main { min-height: 60vh; }
 .gen-mode.on { background: var(--brand-tint); border-color: var(--brand-strong); box-shadow: 0 0 0 3px rgba(26, 81, 48, .12); }
 .gen-mode.on svg { color: var(--brand-strong); }
 @media (max-width: 560px) { .gen-modes { grid-template-columns: 1fr; } }
+.gen-designs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.gen-design { display: grid; justify-items: start; gap: 6px; padding: 12px; font: inherit; text-align: start; color: var(--ink-3); background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 14px; cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
+.gen-design strong { font-size: 14px; color: var(--ink); }
+.gen-design span:not(.gen-design-swatch) { font-size: 12px; line-height: 1.6; }
+.gen-design-swatch { width: 100%; height: 34px; border-radius: 9px; background: linear-gradient(135deg, var(--a) 0 58%, var(--b) 58% 100%); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
+.gen-design:hover { border-color: var(--line-strong); }
+.gen-design.on { background: var(--brand-tint); border-color: var(--brand-strong); box-shadow: 0 0 0 3px rgba(26, 81, 48, .12); }
+.social-design { display: grid; gap: 8px; }
+.social-design > p { margin: 0; font-size: 14px; font-weight: 800; color: var(--ink-2); }
 
 .gen-drop { position: relative; display: grid; justify-items: center; gap: 4px; padding: 22px 16px; text-align: center; color: var(--ink-3); background: var(--surface-2); border: 1.5px dashed var(--line-strong); border-radius: 14px; cursor: pointer; transition: border-color .15s, background .15s; }
 .gen-drop:hover, .gen-drop:focus-within { border-color: var(--brand); background: var(--brand-tint); }

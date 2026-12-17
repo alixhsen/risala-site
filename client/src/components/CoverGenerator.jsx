@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ImageIcon, Frame, ClipboardList, Palette, Upload, Type, Ruler, RotateCcw, Download, Check } from 'lucide-react';
-import { SIZES, BAND_COLORS, drawCover, drawFrame, drawInfoCard, loadImage } from '../lib/cover.js';
+import { SIZES, BAND_COLORS, drawCover, drawFrame, drawInfoCard, loadImage, instagramHandle } from '../lib/cover.js';
+import { designByKey, savedDesign, saveDesign, loadDesignFonts } from '../lib/designs.js';
 import { uploadImage } from '../lib/api.js';
+import DesignPicker from './DesignPicker.jsx';
 
 const DRAW = { cover: drawCover, frame: drawFrame, info: drawInfoCard };
 
@@ -48,6 +50,7 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
   const [error, setError] = useState('');
   const [o, setO] = useState({
     mode: 'cover',
+    design: savedDesign(),
     size: 'portrait',
     color: 'grey',
     title: initialTitle || 'نشاط للفريق',
@@ -60,10 +63,31 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
     dateLabel: initialInfo?.dateLabel || '',
     names: (initialInfo?.names || []).join('، '),
     body: initialInfo?.body || '',
+    summary: '',
   });
   const set = (patch) => setO((prev) => ({ ...prev, ...patch }));
   const size = SIZES[o.size];
   const isPhotoMode = o.mode === 'cover' || o.mode === 'frame';
+  // A designed template applies to the cover and the info card; the simple
+  // frame always keeps the classic look.
+  const design = o.mode === 'frame' ? null : designByKey(o.design);
+  const pickDesign = (key) => { saveDesign(key); set({ design: key }); };
+
+  // Keep the fields in step with the record being edited: the generator can
+  // be opened before its title, team or notes are filled in.
+  const infoKey = JSON.stringify(initialInfo || null);
+  useEffect(() => {
+    if (initialTitle) set({ title: initialTitle });
+  }, [initialTitle]);
+  useEffect(() => {
+    if (!initialInfo) return;
+    set({
+      typeLabel: initialInfo.typeLabel || '',
+      dateLabel: initialInfo.dateLabel || '',
+      names: (initialInfo.names || []).join('، '),
+      body: initialInfo.body || '',
+    });
+  }, [infoKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let alive = true;
@@ -72,6 +96,7 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
     Promise.all([
       ...['400', '700', '900'].map((w) => document.fonts.load(`${w} 40px "Cairo"`, 'نشاط')),
       document.fonts.load('700 40px "Dubai"', 'نشاط'),
+      loadDesignFonts(),
     ])
       .catch(() => {})
       .then(() => alive && setFontsReady(true));
@@ -87,12 +112,18 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
       ...o,
       photo, logo, line1: settings.line1, line2: settings.line2, line3: settings.line3,
       names: o.names.split(/[,،\n]/).map((n) => n.trim()).filter(Boolean),
+      phone: settings.phone, instagramHandle: instagramHandle(settings.instagram),
     };
-    DRAW[o.mode](canvas.getContext('2d'), size.w, size.h, opts);
-  }, [o, photo, logo, size, settings, fontsReady]);
+    const ctx = canvas.getContext('2d');
+    ctx.reset?.();
+    if (design) design[o.mode === 'info' ? 'card' : 'cover'](ctx, size.w, size.h, opts);
+    else DRAW[o.mode](ctx, size.w, size.h, opts);
+  }, [o, photo, logo, size, settings, fontsReady, design]);
 
   async function pickPhoto(e) {
     const file = e.target.files?.[0];
+    // Clear the input so choosing the same file again still reloads it.
+    e.target.value = '';
     if (!file) return;
     setError('');
     try {
@@ -150,8 +181,10 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
     ? 'اسحب الصورة داخل المعاينة لتحريكها. الشعار واسم الفريق يؤخذان من الإعدادات.'
     : 'تُصمَّم بطاقة المعلومات لتُنشر مع صورة الغلاف كمنشور من صورتين على إنستغرام.';
 
-  // Step numbers shift when the photo step is hidden (info mode).
-  const n = (base) => (isPhotoMode ? String(base) : String(base - 1));
+  // The photo step shows for the photo modes, and (optional) for a designed
+  // info card; step numbers shift when it is hidden.
+  const showPhoto = isPhotoMode || !!design;
+  const n = (base) => (showPhoto ? String(base) : String(base - 1));
 
   return (
     <div className="gen">
@@ -173,10 +206,16 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
               </button>
             ))}
           </div>
+          {o.mode !== 'frame' && (
+            <>
+              <p className="gen-sublabel">النمط</p>
+              <DesignPicker value={o.design} onChange={pickDesign} />
+            </>
+          )}
         </Block>
 
-        {isPhotoMode && (
-          <Block step={2} icon={Upload} title="الصورة" help="ارفع صورة من جهازك، ثم اسحبها داخل المعاينة لتحريكها.">
+        {showPhoto && (
+          <Block step={2} icon={Upload} title="الصورة" help={isPhotoMode ? 'ارفع صورة من جهازك، ثم اسحبها داخل المعاينة لتحريكها.' : 'اختياري: صورة تظهر في خلفية البطاقة أو أعلاها.'}>
             <label className={`gen-drop${photo ? ' has-file' : ''}`}>
               <input type="file" accept="image/jpeg,image/png,image/webp" onChange={pickPhoto} aria-label="اختيار صورة" />
               <Upload size={20} aria-hidden="true" />
@@ -195,7 +234,26 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
         )}
 
         <Block step={n(3)} icon={Type} title="المحتوى" help={o.mode === 'info' ? 'النص يظهر داخل البطاقة بالترتيب.' : 'العنوان والأسطر تظهر أسفل الصورة.'}>
-          {o.mode === 'cover' && (
+          {o.mode === 'cover' && design && (
+            <>
+              <label className="field"><span>العنوان الرئيسي</span>
+                <input value={o.title} maxLength={80} onChange={(e) => set({ title: e.target.value })} />
+              </label>
+              <div className="field-row">
+                <label className="field"><span>النوع</span>
+                  <input value={o.typeLabel} maxLength={40} placeholder="مثال: حادث سير" onChange={(e) => set({ typeLabel: e.target.value })} />
+                </label>
+                <label className="field"><span>التاريخ</span>
+                  <input value={o.dateLabel} maxLength={40} placeholder="مثال: ٥ تشرين الأول ٢٠٢٦" onChange={(e) => set({ dateLabel: e.target.value })} />
+                </label>
+              </div>
+              <label className="field"><span>نبذة قصيرة</span>
+                <textarea rows={3} value={o.summary} maxLength={220} onChange={(e) => set({ summary: e.target.value })} />
+              </label>
+            </>
+          )}
+
+          {o.mode === 'cover' && !design && (
             <>
               <label className="field"><span>العنوان الرئيسي</span>
                 <input value={o.title} maxLength={60} onChange={(e) => set({ title: e.target.value })} />
@@ -232,7 +290,7 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
           )}
         </Block>
 
-        <Block step={n(4)} icon={Ruler} title="المقاس واللون" help="المقاس يحدّد الشكل النهائي، واللون يلوّن الشريط والإطار.">
+        <Block step={n(4)} icon={Ruler} title={design ? 'المقاس' : 'المقاس واللون'} help={design ? 'المقاس يحدّد الشكل النهائي، والتصميم يتكيّف معه.' : 'المقاس يحدّد الشكل النهائي، واللون يلوّن الشريط والإطار.'}>
           <p className="gen-sublabel">المقاس</p>
           <div className="gen-sizes">
             {SIZE_CARDS.map((s) => (
@@ -243,15 +301,15 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
               </button>
             ))}
           </div>
-          <p className="gen-sublabel">اللون</p>
-          <div className="gen-swatches">
+          {!design && <p className="gen-sublabel">اللون</p>}
+          {!design && <div className="gen-swatches">
             {Object.entries(BAND_COLORS).map(([k, v]) => (
               <button key={k} type="button" className={`gen-swatch${o.color === k ? ' on' : ''}`} style={{ '--swatch': v.band }} aria-pressed={o.color === k} aria-label={v.label} onClick={() => set({ color: k })}>
                 <span aria-hidden="true" />
                 <small>{v.label}</small>
               </button>
             ))}
-          </div>
+          </div>}
         </Block>
       </div>
 

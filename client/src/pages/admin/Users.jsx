@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useLoad } from '../../App.jsx';
 import { useAdmin } from '../../components/AdminLayout.jsx';
 import { api } from '../../lib/api.js';
+import { AdminHead } from '../../components/admin/AdminPage.jsx';
 
 // Every grantable admin page, grouped the same way as the sidebar nav.
 // Keep in sync with MODULE_KEYS in server/src/routes/admin.js and the nav
@@ -160,8 +161,7 @@ export default function Users() {
 
   return (
     <>
-      <h1>المستخدمون</h1>
-      <p className="hint">المدير يتحكم بكل شيء. المحرّر يعمل في الصفحات المسموحة له فقط: يضيف ويعدّل، ويرسل المنشورات للمراجعة، أمّا النشر والحذف وتعديل الفريق والمعرض والإعدادات والمستخدمين فللمدير.</p>
+      <AdminHead kicker="النظام" title="المستخدمون" subtitle="المدير يتحكم بكل شيء. المحرّر يعمل في الصفحات المسموحة له فقط: يضيف ويعدّل، ويرسل المنشورات للمراجعة، أمّا النشر والحذف وتعديل الفريق والمعرض والإعدادات والمستخدمين فللمدير." />
       {error && <p className="error">{error}</p>}
 
       {pw && (

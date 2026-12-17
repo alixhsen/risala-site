@@ -116,7 +116,7 @@ export default function Dashboard() {
 
       {error && <p className="error">{error}</p>}
 
-      {canYear && <div className="kpi-grid">
+      {canYear && <div className={`kpi-grid n-${(kpis || Array.from({ length: 6 })).length}`}>
         {(kpis || Array.from({ length: 6 })).map((k, i) => (
           <article key={i} className={`kpi kpi-${k?.tone || 'brand'}`}>
             {k ? (

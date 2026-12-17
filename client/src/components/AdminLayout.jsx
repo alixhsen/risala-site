@@ -132,8 +132,8 @@ export default function AdminLayout() {
         <div className="admin-side-head">
           <span className="admin-logo"><img src={settings.logo_url || LOGO} alt="" /></span>
           <div>
-            <span className="admin-kicker">{settings.line1 || 'مركز الإدارة'}</span>
             <div className="admin-title">لوحة التحكم</div>
+            <span className="admin-kicker" title={settings.line1 || ''}>{settings.line1 || 'مركز الإدارة'}</span>
           </div>
           <button type="button" className="admin-close" onClick={() => setOpen(false)} aria-label="إغلاق القائمة"><X size={20} aria-hidden="true" /></button>
         </div>
@@ -195,6 +195,10 @@ export default function AdminLayout() {
             <span aria-hidden="true">/</span>
             <strong>{title}</strong>
           </nav>
+          <div className="admin-topbar-side">
+            <span className="admin-topbar-date">{new Intl.DateTimeFormat('ar-LB-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Beirut' }).format(new Date())}</span>
+            <a className="admin-topbar-link" href="/" target="_blank" rel="noreferrer"><ExternalLink size={15} aria-hidden="true" /> عرض الموقع</a>
+          </div>
         </div>
         {allowed ? (
           <Suspense fallback={<div className="admin-loading"><span className="loader" /> جارٍ التحميل…</div>}>

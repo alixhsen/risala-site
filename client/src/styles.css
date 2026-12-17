@@ -2630,3 +2630,89 @@ button.invoice-preview { padding: 0; cursor: zoom-in; }
 .donate { border-radius: 16px; }
 .footer-brand img { border-radius: 50%; }
 .footer-social a { border-radius: 10px; }
+
+/* ==========================================================================
+   Official refresh (admin panel)
+   Same language as the public site: calm white surfaces, gold-rule labels,
+   squarer corners, figure cards that always fill whole rows, and a flush
+   top bar with the date and a link to the site.
+   ========================================================================== */
+.admin { background: #f4f6f4; }
+
+/* Sidebar */
+.admin-side { box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.04); }
+.admin-side-head { justify-content: flex-start; padding: 20px 18px 18px; }
+.admin-side-head > div { min-width: 0; flex: 1; }
+.admin-logo { width: 46px; height: 46px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(226, 196, 118, 0.3); }
+.admin-logo img { width: 34px; height: 34px; object-fit: contain; }
+.admin-title { margin: 0; font-size: 18px; line-height: 1.3; }
+.admin-kicker { margin-top: 3px; font-size: 12px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-side nav a { border-radius: 8px; }
+.admin-side nav a.active { background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(226, 196, 118, 0.22); }
+.admin-user > span { white-space: nowrap; }
+.admin-user > span, .admin-user > span small { overflow: hidden; text-overflow: ellipsis; }
+.admin-avatar { border-radius: 50%; background: var(--gold); color: #10251a; }
+
+/* Top bar: flush with the top edge, white, with the date and a site link */
+@media (min-width: 1140px) {
+  .admin-main { padding-top: 0; }
+  .admin-topbar { justify-content: space-between; gap: 16px; margin-bottom: 0; background: rgba(255, 255, 255, 0.94); box-shadow: 0 1px 0 var(--line); border-bottom: 0; }
+  .admin .admin-main > .admin-topbar + * { margin-top: 28px; }
+  /* the top bar already links to the site, so the name gets that room */
+  .admin-user-actions a { display: none; }
+}
+.admin-crumbs > span:first-child::before { content: ""; display: inline-block; width: 18px; height: 2px; margin-inline-end: 10px; vertical-align: middle; background: var(--gold); }
+.admin-topbar-side { display: flex; align-items: center; gap: 14px; }
+.admin-topbar-date { color: var(--ink-3); font-size: 13px; font-weight: 700; }
+.admin-topbar-link { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 8px; color: var(--brand-strong); font-size: 13px; font-weight: 900; }
+.admin-topbar-link:hover { border-color: var(--brand-strong); background: var(--brand-tint); }
+
+/* Page heads */
+.admin-kicker-line { display: flex; align-items: center; gap: 10px; }
+.admin-kicker-line::before { content: ""; width: 24px; height: 2px; flex: none; background: var(--gold); }
+.admin .page-head { margin: 0 0 22px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.admin .page-head h1 { color: var(--green-900); }
+.admin-head h1 { color: var(--green-900); }
+
+/* Surfaces */
+.admin .card, .admin .card.form, .admin .table-wrap, .panel, .fsec { border-radius: 14px; }
+.admin .btn { border-radius: 10px; }
+.admin th { background: #f7f9f7; color: var(--ink-2); font-size: 12.5px; letter-spacing: 0.01em; }
+.admin tbody tr:hover td { background: #f7faf7; }
+
+/* Figure cards: a coloured dot instead of a heavy side bar, and grids sized
+   to the number of cards so the last row is never left half-empty. */
+.kpi::after, .stat-tile::before { display: none; }
+.kpi, .stat-tile { border-radius: 14px; }
+.kpi { padding: 18px 20px; }
+.kpi-value { font-size: 32px; color: var(--green-900); }
+.stat-tile-value { color: var(--green-900); }
+.stat-tile-label { display: flex; align-items: center; gap: 8px; }
+.stat-tile-label::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--brand-strong); }
+.stat-tile.tone-gold .stat-tile-label::before { background: var(--gold); }
+.stat-tile.tone-warn .stat-tile-label::before { background: #d89b1f; }
+.stat-tile.tone-ok .stat-tile-label::before { background: var(--ok); }
+.stat-tile.tone-danger .stat-tile-label::before { background: var(--urgent); }
+.stat-tile.tone-danger .stat-tile-value { color: var(--urgent); }
+
+.kpi-grid[class*="n-"], .stat-tiles[class*="n-"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 699px) { .kpi-grid[class*="n-"] > :nth-child(odd):last-child, .stat-tiles[class*="n-"] > :nth-child(odd):last-child { grid-column: 1 / -1; } }
+@media (min-width: 700px) {
+  .kpi-grid.n-3, .stat-tiles.n-3, .kpi-grid.n-6, .stat-tiles.n-6, .kpi-grid.n-5, .stat-tiles.n-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpi-grid.n-3 > :last-child, .stat-tiles.n-3 > :last-child, .kpi-grid.n-6 > :last-child, .stat-tiles.n-6 > :last-child { grid-column: auto; }
+  .kpi-grid.n-5 > :nth-child(n+4), .stat-tiles.n-5 > :nth-child(n+4) { grid-column: span 1; }
+  .kpi-grid.n-5, .stat-tiles.n-5 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .kpi-grid.n-5 > *, .stat-tiles.n-5 > * { grid-column: span 2; }
+  .kpi-grid.n-5 > :nth-child(n+4), .stat-tiles.n-5 > :nth-child(n+4) { grid-column: span 3; }
+}
+@media (min-width: 1100px) {
+  .kpi-grid.n-4, .stat-tiles.n-4, .kpi-grid.n-8, .stat-tiles.n-8 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kpi-grid.n-5, .stat-tiles.n-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .kpi-grid.n-5 > *, .stat-tiles.n-5 > *, .kpi-grid.n-5 > :nth-child(n+4), .stat-tiles.n-5 > :nth-child(n+4) { grid-column: auto; }
+}
+@media (max-width: 639px) { .admin-topbar-date { display: none; } }
+.admin-user { gap: 10px; }
+.admin-user > span { font-size: 13.5px; }
+/* Any remaining bare admin title stays at admin size, never the public 58px */
+.admin-main h1 { font-size: clamp(24px, 2.6vw, 32px); }
+.admin .table-wrap + .card, .admin .table-wrap + form { margin-top: 20px; }

@@ -107,9 +107,10 @@ export default function App() {
         <Route path="/admin/login" element={<Login />} />
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<Dashboard />} />
-          <Route path="posts" element={<Posts />} />
-          <Route path="posts/new" element={<PostEditor />} />
-          <Route path="posts/:id" element={<PostEditor />} />
+          <Route path="posts" element={<Posts />}>
+            <Route path="new" element={<PostEditor />} />
+            <Route path=":id" element={<PostEditor />} />
+          </Route>
           <Route path="mission-types" element={<MissionTypesAdmin />} />
           <Route path="reports" element={<Reports />} />
           <Route path="yearly-report" element={<YearlyReport />} />

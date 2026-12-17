@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS Posts (
   body            TEXT,
   cover_url       TEXT,
   event_date      TEXT,
+  team_name       TEXT,
   status          TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','pending','published')),
   created_by      INTEGER REFERENCES Users(id),
   created_at      TEXT NOT NULL DEFAULT (datetime('now')),

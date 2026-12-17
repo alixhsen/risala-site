@@ -205,6 +205,7 @@ function migrateColumns(db) {
   addColumnIfMissing(db, 'ServiceLogs', 'cover_url', 'cover_url TEXT');
   addColumnIfMissing(db, 'ServiceTypes', 'color', 'color TEXT');
   addColumnIfMissing(db, 'Users', 'password_changed_at', 'password_changed_at TEXT');
+  addColumnIfMissing(db, 'Posts', 'team_name', 'team_name TEXT');
   addColumnIfMissing(db, 'EquipmentTypes', 'tracks_stock', 'tracks_stock INTEGER NOT NULL DEFAULT 1');
   addColumnIfMissing(db, 'TeamMembers', 'member_status',
     "member_status TEXT NOT NULL DEFAULT 'active' CHECK (member_status IN ('active','suspended','withdrawn','dismissed','inactive'))");

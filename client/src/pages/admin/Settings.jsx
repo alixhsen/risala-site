@@ -4,6 +4,7 @@ import { useLoad, useSettings } from '../../App.jsx';
 import ImageInput from '../../components/ImageInput.jsx';
 import { api } from '../../lib/api.js';
 import { AdminHead } from '../../components/admin/AdminPage.jsx';
+import { DEFAULT_TEAMS } from '../../lib/teams.js';
 
 const parseList = (v) => { try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 
@@ -22,7 +23,7 @@ export default function Settings() {
 
   // Fill the form once, when the settings first arrive.
   useEffect(() => {
-    if (!form && Object.keys(settings).length) setForm(settings);
+    if (!form && Object.keys(settings).length) setForm({ ...settings, teams: settings.teams ?? JSON.stringify(DEFAULT_TEAMS) });
   }, [settings, form]);
 
   async function save(e) {
@@ -84,6 +85,37 @@ export default function Settings() {
           <Text label="رابط إنستغرام" k="instagram" dir="ltr" placeholder="https://" {...p} />
         </div>
         <Text label="رابط قناة واتساب (تظهر في الصفحة الرئيسية)" k="whatsapp_channel" dir="ltr" placeholder="https://whatsapp.com/channel/…" {...p} />
+      </div>
+
+      <div className="card form">
+        <h2>الفرق</h2>
+        <p className="hint">فرق الجمعية الميدانية. عند تجهيز صور المنشور تختار الفريق، فيظهر اسمه على الصور بدل أسماء المسعفين.</p>
+        {parseList(form.teams).map((team, i) => (
+          <div className="field-row" key={i}>
+            <label className="field"><span>الفريق {i + 1}</span>
+              <input
+                value={team}
+                maxLength={100}
+                placeholder="مثال: فريق الاسعاف 160"
+                onChange={(e) => {
+                  const list = [...parseList(form.teams)];
+                  list[i] = e.target.value;
+                  set({ teams: JSON.stringify(list) });
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => set({ teams: JSON.stringify(parseList(form.teams).filter((_, idx) => idx !== i)) })}
+            >
+              <Trash2 size={15} aria-hidden="true" /> حذف
+            </button>
+          </div>
+        ))}
+        <button type="button" className="btn outline" onClick={() => set({ teams: JSON.stringify([...parseList(form.teams), '']) })}>
+          <Plus size={15} aria-hidden="true" /> إضافة فريق
+        </button>
       </div>
 
       <div className="card form">

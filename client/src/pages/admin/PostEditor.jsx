@@ -12,10 +12,11 @@ import TypeBadge from '../../components/TypeBadge.jsx';
 import { FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
 import { useDialog } from '../../components/admin/Dialog.jsx';
 import { api, CATEGORIES, CATEGORY_LABELS, STATUS, formatDate } from '../../lib/api.js';
+import { teamsFrom } from '../../lib/teams.js';
 
 const EMPTY = {
   title: '', category: 'activity', mission_type_id: null, summary: '', body: '',
-  cover_url: '', event_date: '', status: 'draft', images: [], paramedic_ids: [],
+  cover_url: '', event_date: '', team_name: '', status: 'draft', images: [], paramedic_ids: [],
 };
 const CATEGORY_ICON = { mission: Siren, activity: Activity, news: Newspaper };
 const STATUS_TONE = { draft: 'draft', pending: 'pending', published: 'published' };
@@ -29,7 +30,6 @@ export default function PostEditor() {
   const { settings } = useSettings();
   const { isAdmin } = useAdmin();
   const missionTypes = useLoad('/admin/mission-types', []);
-  const team = useLoad('/admin/team', []);
   const [post, setPost] = useState(() => {
     const category = CATEGORIES[params.get('category')] ? params.get('category') : EMPTY.category;
     return { ...EMPTY, category };
@@ -68,7 +68,7 @@ export default function PostEditor() {
       .then((p) => {
         setPost({
           ...EMPTY, ...p,
-          summary: p.summary || '', body: p.body || '', cover_url: p.cover_url || '',
+          summary: p.summary || '', body: p.body || '', cover_url: p.cover_url || '', team_name: p.team_name || '',
           event_date: p.event_date ? String(p.event_date).slice(0, 10) : '',
           images: p.images || [], paramedic_ids: p.paramedic_ids || [],
         });
@@ -104,6 +104,7 @@ export default function PostEditor() {
   const isMission = post.category === 'mission';
   const missionType = missionTypes.data.find((t) => t.id === post.mission_type_id);
   const CatIcon = CATEGORY_ICON[post.category] || FileText;
+  const teams = teamsFrom(settings);
   // Feeds both the info-card and the Instagram/social-post generator modes -
   // available for every category, not just missions, so a type label and
   // date are always ready even where there's no mission type to pull from.
@@ -111,7 +112,7 @@ export default function PostEditor() {
     typeLabel: isMission ? (missionType?.name || '') : (CATEGORIES[post.category] || ''),
     typeColor: isMission ? (missionType?.color || '') : '',
     dateLabel: formatDate(post.event_date),
-    names: isMission ? team.data.filter((m) => post.paramedic_ids.includes(m.id)).map((m) => m.name) : [],
+    team: post.team_name,
     body: post.body,
     summary: post.summary,
   };
@@ -161,6 +162,12 @@ export default function PostEditor() {
               <label className="field"><span>التاريخ</span>
                 <input type="date" value={post.event_date} onChange={(e) => set({ event_date: e.target.value })} />
               </label>
+              <label className="field"><span>الفريق</span>
+                <select value={post.team_name} onChange={(e) => set({ team_name: e.target.value })}>
+                  <option value="">— اختر الفريق —</option>
+                  {[...new Set([...teams, post.team_name].filter(Boolean))].map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </label>
               {isMission && (
                 <label className="field"><span>نوع المهمة</span>
                   <select value={post.mission_type_id || ''} onChange={(e) => set({ mission_type_id: e.target.value ? Number(e.target.value) : null })}>
@@ -186,7 +193,7 @@ export default function PostEditor() {
           </FormSection>
 
           {isMission && (
-            <FormSection icon={Users} title="المسعفون المشاركون" help="اختر من شارك في المهمة لتظهر أسماؤهم في التقارير">
+            <FormSection icon={Users} title="المسعفون المشاركون" help="اختر من شارك في المهمة لتظهر أسماؤهم في التقارير. لا تظهر الأسماء على الصور، بل اسم الفريق.">
               <ParamedicPicker value={post.paramedic_ids} onChange={(ids) => set({ paramedic_ids: ids })} />
             </FormSection>
           )}
@@ -209,7 +216,7 @@ export default function PostEditor() {
             )}
           </FormSection>
 
-          <FormSection icon={Share2} title="صور التواصل الاجتماعي" help="تُنشأ تلقائياً من بيانات المنشور أعلاه، بمقاس عمودي جاهز لإنستغرام وفيسبوك">
+          <FormSection icon={Share2} title="صور التواصل الاجتماعي" help="تُنشأ تلقائياً من بيانات المنشور: الغلاف، والتفاصيل، وصورة مصمّمة لكل صورة إضافية، مرقّمة وجاهزة لإنستغرام وفيسبوك">
             <SocialPost
               settings={settings}
               title={post.title}
@@ -219,7 +226,8 @@ export default function PostEditor() {
               typeColor={initialInfo.typeColor}
               summary={post.summary}
               body={post.body}
-              names={initialInfo.names}
+              team={post.team_name}
+              photos={post.images.filter((m) => m.kind !== 'video').map((m) => m.url)}
             />
           </FormSection>
 
@@ -248,6 +256,7 @@ export default function PostEditor() {
           <div className="preview-meta">
             <div><span>الحالة</span><strong>{STATUS[post.status]}</strong></div>
             <div><span>الصور الإضافية</span><strong>{post.images.length}</strong></div>
+            {post.team_name && <div><span>الفريق</span><strong>{post.team_name}</strong></div>}
             {isMission && <div><span>المشاركون</span><strong>{post.paramedic_ids.length}</strong></div>}
           </div>
         </aside>

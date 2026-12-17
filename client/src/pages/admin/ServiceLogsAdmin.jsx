@@ -10,6 +10,7 @@ import ImageInput from '../../components/ImageInput.jsx';
 import CoverGenerator from '../../components/CoverGenerator.jsx';
 import SocialPost from '../../components/SocialPost.jsx';
 import { api, formatDate, MONTHS_AR, todayIso } from '../../lib/api.js';
+import { teamsFrom } from '../../lib/teams.js';
 
 const today = todayIso;
 const EMPTY = { service_type_id: '', title: '', cover_url: '', member_ids: [], quantity: 1, service_date: today(), notes: '' };
@@ -18,8 +19,9 @@ export default function ServiceLogsAdmin() {
   const { confirm, notify } = useDialog();
   const { isAdmin } = useAdmin();
   const { settings } = useSettings();
+  // The team shown on the images (names of members are never printed on them).
+  const [imageTeam, setImageTeam] = useState('');
   const types = useLoad('/admin/service-types', []);
-  const team = useLoad('/admin/team', []);
   const { data, error, reload } = useLoad('/admin/service-logs', []);
   const [form, setForm] = useState(null);
   const [showGenerator, setShowGenerator] = useState(false);
@@ -96,9 +98,8 @@ export default function ServiceLogsAdmin() {
   }
 
   const selectedType = form ? types.data.find((t) => t.id === Number(form.service_type_id)) : null;
-  const memberNames = form ? team.data.filter((m) => form.member_ids.includes(m.id)).map((m) => m.name) : [];
   const dateLabel = form ? formatDate(form.service_date) : '';
-  const initialInfo = form ? { typeLabel: selectedType?.name || '', typeColor: selectedType?.color || '', dateLabel, names: memberNames, body: form.notes } : null;
+  const initialInfo = form ? { typeLabel: selectedType?.name || '', typeColor: selectedType?.color || '', dateLabel, team: imageTeam, body: form.notes } : null;
 
   return (
     <>
@@ -166,6 +167,12 @@ export default function ServiceLogsAdmin() {
           </FormSection>
 
           <FormSection icon={Share2} title="صور التواصل الاجتماعي" help="تُنشأ تلقائياً من بيانات الخدمة أعلاه، بمقاس عمودي جاهز لإنستغرام وفيسبوك">
+            <label className="field"><span>الفريق على الصور</span>
+              <select value={imageTeam} onChange={(e) => setImageTeam(e.target.value)}>
+                <option value="">— بدون —</option>
+                {teamsFrom(settings).map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </label>
             <SocialPost
               settings={settings}
               title={form.title}
@@ -175,7 +182,7 @@ export default function ServiceLogsAdmin() {
               typeColor={selectedType?.color || ''}
               summary={form.notes}
               body={form.notes}
-              names={memberNames}
+              team={imageTeam}
             />
           </FormSection>
 

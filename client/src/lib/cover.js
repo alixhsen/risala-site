@@ -359,12 +359,12 @@ export function drawInfoCard(ctx, W, H, o) {
   };
   divider();
 
-  const names = (o.names || []).filter(Boolean);
+  const names = o.team ? [String(o.team).trim()].filter(Boolean) : [];
   if (names.length) {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#55615b';
     ctx.font = `700 ${27 * s}px ${FONT}`;
-    ctx.fillText('المشاركون في المهمة', W - pad, y);
+    ctx.fillText('الفريق', W - pad, y);
     y += 46 * s;
     const rows = drawChips(ctx, names, W - pad, y, W - pad * 2, s, color);
     y += rows * (52 * s + 12 * s) + 14 * s;
@@ -440,19 +440,30 @@ export function drawSocial(ctx, W, H, o) {
   ctx.fillStyle = '#0b2415';
   ctx.fillRect(0, 0, W, H);
 
-  if (o.photo) drawPhoto(ctx, o.photo, 0, 0, W, H, o);
-  else placeholder(ctx, 0, 0, W, H, s);
+  // With photoH (the details image) the photo fills only the top part, its
+  // height set by the editor, and the text sits on the dark panel below.
+  const photoBottom = o.photoH ? H * o.photoH : H;
+  if (o.photo) drawPhoto(ctx, o.photo, 0, 0, W, photoBottom, o);
+  else placeholder(ctx, 0, 0, W, photoBottom, s);
 
-  // Darken throughout, with heavier gradients top and bottom so the identity
-  // row and the text block stay legible over any photo.
-  ctx.fillStyle = 'rgba(8, 28, 17, 0.3)';
-  ctx.fillRect(0, 0, W, H);
-  const gBottom = ctx.createLinearGradient(0, H * 0.3, 0, H);
-  gBottom.addColorStop(0, 'rgba(8,28,17,0)');
-  gBottom.addColorStop(0.45, 'rgba(8,28,17,0.82)');
-  gBottom.addColorStop(1, 'rgba(8,28,17,0.97)');
-  ctx.fillStyle = gBottom;
-  ctx.fillRect(0, H * 0.3, W, H * 0.7);
+  if (o.photoH) {
+    const fade = ctx.createLinearGradient(0, photoBottom - 180 * s, 0, photoBottom);
+    fade.addColorStop(0, 'rgba(11,36,21,0)');
+    fade.addColorStop(1, 'rgba(11,36,21,1)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, photoBottom - 180 * s, W, 180 * s);
+  } else {
+    // Darken throughout, with heavier gradients top and bottom so the identity
+    // row and the text block stay legible over any photo.
+    ctx.fillStyle = 'rgba(8, 28, 17, 0.3)';
+    ctx.fillRect(0, 0, W, H);
+    const gBottom = ctx.createLinearGradient(0, H * 0.3, 0, H);
+    gBottom.addColorStop(0, 'rgba(8,28,17,0)');
+    gBottom.addColorStop(0.45, 'rgba(8,28,17,0.82)');
+    gBottom.addColorStop(1, 'rgba(8,28,17,0.97)');
+    ctx.fillStyle = gBottom;
+    ctx.fillRect(0, H * 0.3, W, H * 0.7);
+  }
   const gTop = ctx.createLinearGradient(0, 0, 0, 230 * s);
   gTop.addColorStop(0, 'rgba(8,28,17,0.88)');
   gTop.addColorStop(1, 'rgba(8,28,17,0)');
@@ -491,7 +502,7 @@ export function drawSocial(ctx, W, H, o) {
   const maxW = W - 140 * s;
   const footerH = (o.phone || o.instagramHandle) ? 86 * s : 0;
   const bottomLimit = H - footerH - 34 * s;
-  const minTop = 260 * s;
+  const minTop = o.photoH ? Math.max(260 * s, photoBottom - 40 * s) : 260 * s;
   const gap = 32 * s;
 
   const badgeH = 52 * s;
@@ -503,15 +514,22 @@ export function drawSocial(ctx, W, H, o) {
   ctx.font = `900 ${54 * s}px ${FONT}`;
   const titleLines = o.title ? wrapLines(ctx, o.title, maxW, 2) : [];
   const dateH = o.dateLabel ? 5 * s + 20 * s + 26 * s : 0;
-  const names = (o.names || []).filter(Boolean);
+  const names = o.team ? [String(o.team).trim()].filter(Boolean) : [];
   const teamLabelH = names.length ? 28 * s : 0;
   const chipRowH = 46 * s, chipGapY = 10 * s;
   const chipRows = names.length ? countChipRows(ctx, names, maxW, s) : 0;
   const chipsH = names.length ? chipRows * chipRowH + (chipRows - 1) * chipGapY : 0;
   const bodyLineH = 36 * s;
-  const bodyMaxLines = names.length ? 4 : 6;
+  const bodyMaxLines = o.photoH ? 14 : (names.length ? 4 : 6);
   ctx.font = `500 ${26 * s}px ${FONT}`;
-  const bodyLines = o.body ? wrapLines(ctx, o.body, maxW, bodyMaxLines) : [];
+  let bodyLines = o.body ? wrapLines(ctx, o.body, maxW, bodyMaxLines) : [];
+  // Never run past the footer: the details text gets whatever room is left.
+  const others = [o.typeLabel ? badgeH : 0, titleLines.length * titleLH, dateH, names.length ? teamLabelH + chipsH : 0].filter((h) => h > 0);
+  const room = bottomLimit - minTop - others.reduce((a, b) => a + b, 0) - gap * others.length;
+  if (bodyLines.length * bodyLineH > room) {
+    const fit = Math.floor(room / bodyLineH);
+    bodyLines = fit > 0 ? wrapLines(ctx, o.body, maxW, Math.min(bodyMaxLines, fit)) : [];
+  }
 
   const blockHeights = [
     o.typeLabel ? badgeH : 0,
@@ -521,7 +539,9 @@ export function drawSocial(ctx, W, H, o) {
     bodyLines.length * bodyLineH,
   ].filter((h) => h > 0);
   const totalH = blockHeights.reduce((a, b) => a + b, 0) + gap * Math.max(0, blockHeights.length - 1);
-  let y = Math.max(minTop, bottomLimit - totalH);
+  // Under a photo the text starts right below it; over a full photo it sits
+  // at the bottom.
+  let y = o.photoH ? minTop + 10 * s : Math.max(minTop, bottomLimit - totalH);
 
   if (o.typeLabel) {
     ctx.font = `900 ${26 * s}px ${FONT}`;
@@ -558,7 +578,7 @@ export function drawSocial(ctx, W, H, o) {
     ctx.font = `800 ${20 * s}px ${FONT}`;
     ctx.fillStyle = '#9fb6a6';
     ctx.textAlign = 'right';
-    ctx.fillText('فريق الاستجابة', right, y + teamLabelH * 0.7);
+    ctx.fillText('الفريق', right, y + teamLabelH * 0.7);
     y += teamLabelH;
     drawGlassChips(ctx, names, right, y, maxW, s, color);
     y += chipsH + gap;

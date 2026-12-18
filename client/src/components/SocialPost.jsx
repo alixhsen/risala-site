@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, ImageOff, RotateCcw } from 'lucide-react';
+import { Download, ImageOff, RotateCcw, MoveVertical, Hash } from 'lucide-react';
 import { drawSocial, loadImage, instagramHandle } from '../lib/cover.js';
-import { designByKey, savedDesign, saveDesign, loadDesignFonts } from '../lib/designs.js';
+import { designByKey, savedDesign, saveDesign, loadDesignFonts, drawSlide, drawPageNumber } from '../lib/designs.js';
 import DesignPicker from './DesignPicker.jsx';
 
 const W = 1080;
 const H = 1350;
+const NO_CROP = { zoom: 1, posX: 0, posY: 0 };
+// Photo height on the details image, as a share of the image height.
+const DETAIL_PHOTO = { classic: 0.45, editorial: 0.3, minimal: 0.3, night: 0.3, heritage: 0.3 };
 const fileName = (base, suffix) => `${(base || 'منشور').replace(/[\\/:*?"<>|]/g, '').trim() || 'منشور'}-${suffix}.jpg`;
 
 // Draws onto a fresh canvas and saves it as a JPEG.
@@ -24,11 +27,11 @@ function saveImage(draw, name) {
   }, 'image/jpeg', 0.92));
 }
 
-// A single generated image: a canvas preview plus its own download button.
-// Dragging the preview slides the shared photo crop (both cards use the
-// same cover photo, so they stay in sync).
-function SocialCard({ draw, label, text, fileSuffix, fileBase, draggable = true, onPointerDown, onPointerMove, onPointerUp }) {
+// One generated image: the preview (drag it to move the photo), its own zoom,
+// any extra controls, and a download button. Each image keeps its own crop.
+function SocialCard({ draw, label, text, file, crop, onCrop, children }) {
   const canvasRef = useRef(null);
+  const drag = useRef(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -38,24 +41,47 @@ function SocialCard({ draw, label, text, fileSuffix, fileBase, draggable = true,
     draw(canvas.getContext('2d'));
   }, [draw]);
 
-  const download = () => saveImage(draw, fileName(fileBase, fileSuffix));
+  const clamp = (v) => Math.max(-1, Math.min(1, v));
+  const down = (e) => {
+    if (!onCrop) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { x: e.clientX, y: e.clientY, posX: crop.posX, posY: crop.posY };
+  };
+  const move = (e) => {
+    if (!drag.current) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    onCrop({
+      ...crop,
+      posX: clamp(drag.current.posX - ((e.clientX - drag.current.x) / rect.width) * 2.4),
+      posY: clamp(drag.current.posY - ((e.clientY - drag.current.y) / rect.height) * 2.4),
+    });
+  };
+  const up = () => { drag.current = null; };
 
   return (
     <figure className="social-card">
       <div className="social-card-canvas">
         <canvas
           ref={canvasRef}
-          className={draggable ? 'draggable' : ''}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
+          className={onCrop ? 'draggable' : ''}
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={up}
         />
       </div>
       <figcaption>
         <strong>{label}</strong>
         <span>{text}</span>
-        <button type="button" className="btn outline" onClick={download}>
+        {onCrop && (
+          <div className="social-ctl">
+            <span>تكبير</span>
+            <input type="range" min="1" max="3" step="0.01" value={crop.zoom} aria-label={`تكبير ${label}`} onChange={(e) => onCrop({ ...crop, zoom: Number(e.target.value) })} />
+            <button type="button" className="icon-btn" onClick={() => onCrop(NO_CROP)} title="إعادة الضبط" aria-label={`إعادة ضبط ${label}`}><RotateCcw size={14} aria-hidden="true" /></button>
+          </div>
+        )}
+        {children}
+        <button type="button" className="btn outline" onClick={() => saveImage(draw, file)}>
           <Download size={15} aria-hidden="true" /> تنزيل الصورة
         </button>
       </figcaption>
@@ -63,23 +89,25 @@ function SocialCard({ draw, label, text, fileSuffix, fileBase, draggable = true,
   );
 }
 
-// Two ready-to-post Instagram/Facebook images, generated automatically from
-// the post's own fields as they're filled in - no separate design step.
-// The first pairs the cover photo with the title, date and short summary;
-// the second carries the same design with the date, the response team and
-// the full details, so posting both together reads as one consistent set.
-// Both share one zoom/position for the photo - drag either preview, or use
-// the zoom slider, and both stay in sync since it's the same source photo.
-export default function SocialPost({ settings, title, coverUrl, dateLabel, typeLabel, typeColor, summary, body, names }) {
-  const drag = useRef(null);
-  const [photo, setPhoto] = useState(null);
-  const [photoFailed, setPhotoFailed] = useState(false);
+// Ready-to-post Instagram/Facebook images, made from the post's own fields:
+// the cover, the details image (date, team and full text) and one designed
+// slide per extra photo, all in the chosen style and numbered as one set.
+// Every image keeps its own photo position and zoom.
+export default function SocialPost({ settings, title, coverUrl, dateLabel, typeLabel, typeColor, summary, body, team, photos = [] }) {
+  const [cover, setCover] = useState(null);
+  const [coverFailed, setCoverFailed] = useState(false);
+  const [extra, setExtra] = useState({}); // url -> image
   const [logo, setLogo] = useState(null);
   const [fontsReady, setFontsReady] = useState(false);
-  const [crop, setCrop] = useState({ zoom: 1, posX: 0, posY: 0 });
+  const [crops, setCrops] = useState({});
+  const [detailH, setDetailH] = useState(null);
+  const [numbered, setNumbered] = useState(true);
   const [designKey, setDesignKey] = useState(savedDesign);
   const design = designByKey(designKey);
-  const pickDesign = (key) => { saveDesign(key); setDesignKey(key); };
+  const pickDesign = (key) => { saveDesign(key); setDesignKey(key); setDetailH(null); };
+  const cropOf = (k) => crops[k] || NO_CROP;
+  const setCrop = (k) => (c) => setCrops((all) => ({ ...all, [k]: c }));
+  const photoH = detailH ?? DETAIL_PHOTO[designKey] ?? 0.3;
 
   useEffect(() => {
     let alive = true;
@@ -97,143 +125,165 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
 
   useEffect(() => {
     let alive = true;
-    setPhotoFailed(false);
-    setCrop({ zoom: 1, posX: 0, posY: 0 });
-    if (!coverUrl) { setPhoto(null); return undefined; }
+    setCoverFailed(false);
+    setCrops((all) => ({ ...all, cover: NO_CROP, details: NO_CROP }));
+    if (!coverUrl) { setCover(null); return undefined; }
     loadImage(coverUrl)
-      .then((img) => alive && setPhoto(img))
-      .catch(() => alive && setPhotoFailed(true));
+      .then((img) => alive && setCover(img))
+      .catch(() => alive && setCoverFailed(true));
     return () => { alive = false; };
   }, [coverUrl]);
 
-  // Drag on either preview to slide the shared photo crop.
-  const onPointerDown = (e) => {
-    if (!photo) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX, y: e.clientY, posX: crop.posX, posY: crop.posY };
-  };
-  const onPointerMove = (e) => {
-    if (!drag.current) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const clamp = (v) => Math.max(-1, Math.min(1, v));
-    setCrop((c) => ({
-      ...c,
-      posX: clamp(drag.current.posX - ((e.clientX - drag.current.x) / rect.width) * 2.4),
-      posY: clamp(drag.current.posY - ((e.clientY - drag.current.y) / rect.height) * 2.4),
-    }));
-  };
-  const onPointerUp = () => { drag.current = null; };
-
-  // Redraw only when something the images show has changed - not on every
-  // keystroke elsewhere in the editor.
-  const namesKey = (names || []).filter(Boolean).join('|');
-  const [drawFirst, drawSecond] = useMemo(() => {
-    const base = {
-      photo, logo, zoom: crop.zoom, posX: crop.posX, posY: crop.posY, color: 'green',
-      line1: settings.line1, line3: settings.line3,
-      phone: settings.phone, instagramHandle: instagramHandle(settings.instagram),
-      dateLabel, typeColor,
-    };
-    const people = namesKey ? namesKey.split('|') : [];
-    if (design) {
-      return [
-        (ctx) => design.cover(ctx, W, H, { ...base, title, typeLabel, summary }),
-        (ctx) => design.card(ctx, W, H, { ...base, title, typeLabel, names: people, body }),
-      ];
+  // Extra photos load in the background; a photo that fails is skipped.
+  const photosKey = photos.join('|');
+  useEffect(() => {
+    let alive = true;
+    for (const url of photos) {
+      if (extra[url] !== undefined) continue;
+      loadImage(url)
+        .then((img) => alive && setExtra((m) => ({ ...m, [url]: img })))
+        .catch(() => alive && setExtra((m) => ({ ...m, [url]: false })));
     }
-    return [
-      (ctx) => drawSocial(ctx, W, H, { ...base, title, typeLabel, body: summary }),
-      (ctx) => drawSocial(ctx, W, H, { ...base, body, names: people }),
+    return () => { alive = false; };
+  }, [photosKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const slides = photos.filter((u) => extra[u]);
+  const hasCover = !!(coverUrl && cover);
+  // The classic look needs the cover photo for its details image too.
+  const hasDetails = hasCover || !!design;
+  const total = (hasCover ? 1 : 0) + (hasDetails ? 1 : 0) + slides.length;
+  const showNumbers = numbered && total > 1;
+
+  const base = useMemo(() => ({
+    logo, color: 'green',
+    line1: settings.line1, line3: settings.line3,
+    phone: settings.phone, instagramHandle: instagramHandle(settings.instagram),
+    dateLabel, typeColor,
+  }), [logo, settings, dateLabel, typeColor]);
+
+  const coverCrop = cropOf('cover');
+  const detailCrop = cropOf('details');
+  const drawCoverImg = useMemo(() => {
+    const o = { ...base, photo: cover, ...coverCrop, title, typeLabel, summary };
+    const n = 1;
+    return (ctx) => {
+      if (design) design.cover(ctx, W, H, o); else drawSocial(ctx, W, H, { ...o, body: summary });
+      if (showNumbers) drawPageNumber(ctx, W, H, n, total, designKey);
+    };
+  }, [base, cover, coverCrop, title, typeLabel, summary, design, designKey, showNumbers, total]);
+
+  const drawDetailsImg = useMemo(() => {
+    const o = { ...base, photo: cover, ...detailCrop, photoH: cover ? photoH : undefined, title, typeLabel, team, body };
+    const n = hasCover ? 2 : 1;
+    return (ctx) => {
+      if (design) design.card(ctx, W, H, o); else drawSocial(ctx, W, H, { ...o, title: '', typeLabel: '' });
+      if (showNumbers) drawPageNumber(ctx, W, H, n, total, designKey);
+    };
+  }, [base, cover, detailCrop, photoH, title, typeLabel, team, body, design, designKey, hasCover, showNumbers, total]);
+
+  const slideDraws = useMemo(() => slides.map((url, i) => {
+    const o = { ...base, photo: extra[url], ...(crops[url] || NO_CROP), title };
+    const n = (hasCover ? 1 : 0) + (hasDetails ? 1 : 0) + i + 1;
+    return (ctx) => {
+      drawSlide(ctx, W, H, o, designKey);
+      if (showNumbers) drawPageNumber(ctx, W, H, n, total, designKey);
+    };
+  }), [slides.join('|'), extra, crops, base, title, designKey, hasCover, hasDetails, showNumbers, total]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [savingAll, setSavingAll] = useState(false);
+  async function downloadAll() {
+    setSavingAll(true);
+    const list = [
+      ...(hasCover ? [[drawCoverImg, 'غلاف']] : []),
+      ...(hasDetails ? [[drawDetailsImg, 'تفاصيل']] : []),
+      ...slideDraws.map((d, i) => [d, `صورة-${i + 1}`]),
     ];
-  }, [design, photo, logo, crop, settings, dateLabel, typeColor, title, typeLabel, summary, body, namesKey]);
-
-  const [savingBoth, setSavingBoth] = useState(false);
-  async function downloadBoth() {
-    setSavingBoth(true);
-    await saveImage(drawFirst, fileName(title, 'غلاف'));
-    // A short pause so the browser doesn't drop the second download.
-    await new Promise((r) => setTimeout(r, 400));
-    await saveImage(drawSecond, fileName(title, 'تفاصيل'));
-    setSavingBoth(false);
+    for (let i = 0; i < list.length; i++) {
+      const [draw, name] = list[i];
+      await saveImage(draw, fileName(title, `${String(i + 1).padStart(2, '0')}-${name}`));
+      // A short pause so the browser doesn't drop the next download.
+      if (i < list.length - 1) await new Promise((r) => setTimeout(r, 400));
+    }
+    setSavingAll(false);
   }
 
-  const picker = (
-    <div className="social-design">
-      <p>نمط التصميم</p>
-      <DesignPicker value={designKey} onChange={pickDesign} />
-    </div>
-  );
+  if (coverFailed) return <p className="error">تعذّر تحميل صورة الغلاف.</p>;
+  if (!fontsReady || (coverUrl && !cover)) return <p className="muted">جارٍ تجهيز الصور…</p>;
 
-  if (photoFailed) return <p className="error">تعذّر تحميل صورة الغلاف.</p>;
-  if (!fontsReady || (coverUrl && !photo)) return <p className="muted">جارٍ تجهيز الصور…</p>;
-
-  // No cover yet: the classic look needs one, but a designed style can still
-  // make the details image.
-  if (!coverUrl) {
-    return (
-      <div className="social-generated">
-        {picker}
-        <p className="hint"><ImageOff size={15} aria-hidden="true" /> {design
-          ? 'ارفع صورة الغلاف لتُنشأ الصورة الأولى أيضاً. صورة التفاصيل جاهزة أدناه.'
-          : 'ارفع صورة الغلاف أولاً، لتُنشأ صورتا التواصل الاجتماعي تلقائياً، أو اختر نمطاً آخر لإنشاء صورة التفاصيل الآن.'}</p>
-        {design && (
-          <div className="social-pair">
-            <SocialCard
-              label="صورة التفاصيل"
-              text="التاريخ، الفريق والتفاصيل الكاملة"
-              fileSuffix="تفاصيل"
-              fileBase={title}
-              draw={drawSecond}
-              draggable={false}
-            />
-          </div>
-        )}
-      </div>
-    );
-  }
+  const waiting = photos.filter((u) => extra[u] === undefined).length;
+  const failed = photos.filter((u) => extra[u] === false).length;
 
   return (
     <div className="social-generated">
-      {picker}
-      <div className="social-zoom">
-        <span>تكبير الصورة</span>
-        <input
-          type="range" min="1" max="3" step="0.01" value={crop.zoom}
-          aria-label="تكبير الصورة"
-          onChange={(e) => setCrop((c) => ({ ...c, zoom: Number(e.target.value) }))}
-        />
-        <strong>{Math.round(crop.zoom * 100)}%</strong>
-        <button type="button" className="btn gen-reset" onClick={() => setCrop({ zoom: 1, posX: 0, posY: 0 })}>
-          <RotateCcw size={14} aria-hidden="true" /> إعادة الضبط
-        </button>
+      <div className="social-design">
+        <p>نمط التصميم</p>
+        <DesignPicker value={designKey} onChange={pickDesign} />
       </div>
-      <p className="social-zoom-hint">اسحب أي صورة لتحريكها، أو كبّرها من المنزلق - التغيير ينعكس على الصورتين معاً.</p>
+
+      <div className="social-options">
+        <label className="social-check">
+          <input type="checkbox" checked={numbered} onChange={(e) => setNumbered(e.target.checked)} />
+          <Hash size={15} aria-hidden="true" /> ترقيم الصور ({total})
+        </label>
+        {!team && <span className="social-note">لم يُحدَّد الفريق، فلن يظهر اسمه على الصور. اختره من «المعلومات الأساسية».</span>}
+      </div>
+
+      {!coverUrl && (
+        <p className="hint"><ImageOff size={15} aria-hidden="true" /> {design
+          ? 'ارفع صورة الغلاف لتُنشأ صورة الغلاف أيضاً.'
+          : 'ارفع صورة الغلاف أولاً، أو اختر نمطاً آخر لإنشاء صورة التفاصيل الآن.'}</p>
+      )}
+      <p className="social-zoom-hint">اسحب أي صورة لتحريكها، وكبّرها من منزلقها. كل صورة تتحرّك وحدها.</p>
 
       <div className="social-pair">
-        <SocialCard
-          label="الصورة الأولى"
-          text="الغلاف مع العنوان والتاريخ والملخّص"
-          fileSuffix="غلاف"
-          fileBase={title}
-          draw={drawFirst}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-        />
-        <SocialCard
-          label="الصورة الثانية"
-          text="نفس التصميم - التاريخ، الفريق والتفاصيل الكاملة"
-          fileSuffix="تفاصيل"
-          fileBase={title}
-          draw={drawSecond}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-        />
+        {hasCover && (
+          <SocialCard
+            label="الغلاف"
+            text="الصورة مع العنوان والتاريخ والملخّص"
+            file={fileName(title, 'غلاف')}
+            draw={drawCoverImg}
+            crop={coverCrop}
+            onCrop={setCrop('cover')}
+          />
+        )}
+        {hasDetails && (
+          <SocialCard
+            label="التفاصيل"
+            text="التاريخ والفريق والتفاصيل الكاملة"
+            file={fileName(title, 'تفاصيل')}
+            draw={drawDetailsImg}
+            crop={detailCrop}
+            onCrop={cover ? setCrop('details') : null}
+          >
+            {cover && (
+              <div className="social-ctl">
+                <MoveVertical size={15} aria-hidden="true" />
+                <span>ارتفاع الصورة</span>
+                <input type="range" min="0.2" max="0.6" step="0.01" value={photoH} aria-label="ارتفاع الصورة في صورة التفاصيل" onChange={(e) => setDetailH(Number(e.target.value))} />
+                <strong>{Math.round(photoH * 100)}%</strong>
+              </div>
+            )}
+          </SocialCard>
+        )}
+        {slides.map((url, i) => (
+          <SocialCard
+            key={url}
+            label={`صورة ${i + 1}`}
+            text="من الصور الإضافية للمنشور"
+            file={fileName(title, `صورة-${i + 1}`)}
+            draw={slideDraws[i]}
+            crop={crops[url] || NO_CROP}
+            onCrop={setCrop(url)}
+          />
+        ))}
       </div>
-      <button type="button" className="btn primary social-both" disabled={savingBoth} onClick={downloadBoth}>
-        <Download size={16} aria-hidden="true" /> {savingBoth ? 'جارٍ التنزيل…' : 'تنزيل الصورتين معاً'}
-      </button>
+      {waiting > 0 && <p className="muted">جارٍ تجهيز {waiting} من الصور الإضافية…</p>}
+      {failed > 0 && <p className="error">تعذّر تحميل {failed} من الصور الإضافية.</p>}
+      {total > 1 && (
+        <button type="button" className="btn primary social-both" disabled={savingAll} onClick={downloadAll}>
+          <Download size={16} aria-hidden="true" /> {savingAll ? 'جارٍ التنزيل…' : `تنزيل كل الصور (${total})`}
+        </button>
+      )}
     </div>
   );
 }

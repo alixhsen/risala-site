@@ -4,6 +4,7 @@ import { SIZES, BAND_COLORS, drawCover, drawFrame, drawInfoCard, loadImage, inst
 import { designByKey, savedDesign, saveDesign, loadDesignFonts } from '../lib/designs.js';
 import { uploadImage } from '../lib/api.js';
 import DesignPicker from './DesignPicker.jsx';
+import { teamsFrom } from '../lib/teams.js';
 
 const DRAW = { cover: drawCover, frame: drawFrame, info: drawInfoCard };
 
@@ -60,7 +61,7 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
     posY: 0,
     typeLabel: initialInfo?.typeLabel || '',
     dateLabel: initialInfo?.dateLabel || '',
-    names: (initialInfo?.names || []).join('، '),
+    team: initialInfo?.team || '',
     body: initialInfo?.body || '',
     typeColor: initialInfo?.typeColor || '#d62a2f',
     summary: initialInfo?.summary || '',
@@ -81,7 +82,7 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
     title: initialTitle || '',
     typeLabel: initialInfo?.typeLabel || '',
     dateLabel: initialInfo?.dateLabel || '',
-    names: (initialInfo?.names || []).join('، '),
+    team: initialInfo?.team || '',
     body: initialInfo?.body || '',
     typeColor: initialInfo?.typeColor || '',
     summary: initialInfo?.summary || '',
@@ -120,7 +121,6 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
     const opts = {
       ...o,
       photo, logo, line1: settings.line1, line2: settings.line2, line3: settings.line3,
-      names: o.names.split(/[,،\n]/).map((n) => n.trim()).filter(Boolean),
       phone: settings.phone, instagramHandle: instagramHandle(settings.instagram),
     };
     const ctx = canvas.getContext('2d');
@@ -288,8 +288,11 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
                   <input value={o.dateLabel} maxLength={40} placeholder="مثال: ٥ تشرين الأول ٢٠٢٦" onChange={(e) => set({ dateLabel: e.target.value })} />
                 </label>
               </div>
-              <label className="field"><span>المشاركون (افصل بين الأسماء بفاصلة)</span>
-                <input value={o.names} onChange={(e) => set({ names: e.target.value })} />
+              <label className="field"><span>الفريق</span>
+                <select value={o.team} onChange={(e) => set({ team: e.target.value })}>
+                  <option value="">— بدون —</option>
+                  {[...new Set([...teamsFrom(settings), o.team].filter(Boolean))].map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
               </label>
               <label className="field"><span>التفاصيل</span>
                 <textarea rows={5} value={o.body} onChange={(e) => set({ body: e.target.value })} />

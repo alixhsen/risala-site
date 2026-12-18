@@ -14,9 +14,12 @@ export default function MediaInput({ value, onChange }) {
     setBusy(true);
     setError('');
     try {
+      // Several files at once: each upload is added to the list built so far
+      // (not to the list as it was when the picker opened).
+      let list = value;
       for (const file of files) {
-        const media = await uploadMedia(file);
-        onChange([...value, media]);
+        list = [...list, await uploadMedia(file)];
+        onChange(list);
       }
     } catch (err) {
       setError(err.message);

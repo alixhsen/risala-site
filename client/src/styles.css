@@ -2913,3 +2913,22 @@ button.invoice-preview { padding: 0; cursor: zoom-in; }
 .perm-card.has .perm-count { color: var(--brand-strong); }
 .perm-item { display: flex; align-items: center; gap: 8px; padding: 5px 0; color: var(--ink-2); font-size: 13.5px; font-weight: 700; cursor: pointer; }
 .perm-picker2 input[type="checkbox"] { width: 17px; height: 17px; flex: none; accent-color: var(--brand-strong); cursor: pointer; }
+
+/* Social images: per-image controls, numbering option */
+.social-options { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 4px 0 2px; }
+.social-check { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 14px; font-weight: 800; cursor: pointer; }
+.social-check input { width: 17px; height: 17px; accent-color: var(--brand-strong); }
+.social-note { padding: 4px 10px; border-radius: 8px; background: #fff6e5; color: #8a5a00; font-size: 12.5px; font-weight: 700; }
+.social-ctl { display: flex; align-items: center; gap: 8px; width: 100%; color: var(--ink-3); font-size: 12.5px; font-weight: 800; }
+.social-ctl input[type="range"] { flex: 1; min-width: 0; accent-color: var(--brand-strong); }
+.social-ctl strong { min-width: 38px; color: var(--green-900); font-variant-numeric: tabular-nums; text-align: end; }
+.social-ctl .icon-btn { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink-3); cursor: pointer; }
+.social-ctl .icon-btn:hover { color: var(--brand-strong); border-color: var(--brand-strong); }
+.social-card .social-ctl { color: rgba(255, 255, 255, 0.82); }
+.social-card .social-ctl strong { color: var(--gold-light, #e6c98a); }
+.social-card .social-ctl input[type="range"] { accent-color: var(--gold, #c9a45c); }
+/* Cards in a row share a height; keep the picture at the top and let the
+   caption take the extra room, so no empty band shows under a picture. */
+.social-card { grid-template-rows: auto 1fr; align-content: start; }
+.social-card figcaption { align-content: start; }
+.social-card figcaption > .btn { align-self: end; }

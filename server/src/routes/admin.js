@@ -170,6 +170,7 @@ function readPost(body) {
     body: str(body.body, 20000),
     cover_url: uploadUrl(body.cover_url),
     event_date: dateOnly(body.event_date),
+    team_name: str(body.team_name, 100),
   };
 }
 
@@ -251,9 +252,9 @@ router.post('/posts', wrap(async (req, res) => {
   const status = allowedStatus(req.body.status, req.user);
   const row = await transaction(async () => {
   const [created] = await query(`
-    INSERT INTO dbo.Posts (title, category, mission_type_id, summary, body, cover_url, event_date, status, created_by, published_at)
+    INSERT INTO dbo.Posts (title, category, mission_type_id, summary, body, cover_url, event_date, team_name, status, created_by, published_at)
     OUTPUT INSERTED.id
-    VALUES (@title, @category, @mission_type_id, @summary, @body, @cover_url, @event_date, @status, @uid,
+    VALUES (@title, @category, @mission_type_id, @summary, @body, @cover_url, @event_date, @team_name, @status, @uid,
             CASE WHEN @status = 'published' THEN datetime('now') END)`,
     { ...p, status, uid: req.user.id });
   await replaceImages(created.id, req.body.images);
@@ -278,7 +279,7 @@ router.put('/posts/:id', wrap(async (req, res) => {
   await transaction(async () => {
   await query(`
     UPDATE dbo.Posts SET title = @title, category = @category, mission_type_id = @mission_type_id,
-      summary = @summary, body = @body, cover_url = @cover_url, event_date = @event_date, status = @status,
+      summary = @summary, body = @body, cover_url = @cover_url, event_date = @event_date, team_name = @team_name, status = @status,
       updated_at = datetime('now'),
       published_at = CASE WHEN @status = 'published' THEN COALESCE(published_at, datetime('now')) ELSE NULL END
     WHERE id = @id`, { ...p, status, id });
@@ -584,7 +585,7 @@ router.delete('/gallery/:id', adminOnly, wrap(async (req, res) => {
 // ---------- settings ----------
 const TEXT_KEYS = ['site_name', 'line1', 'line2', 'line3', 'tagline', 'about_text', 'history_text',
   'phone', 'whatsapp', 'stat_volunteers', 'stat_vehicles', 'stat_missions', 'stat_years',
-  'hero_quote', 'hero_quote_author', 'report_photos', 'blood_phones'];
+  'hero_quote', 'hero_quote_author', 'report_photos', 'blood_phones', 'teams'];
 const IMAGE_KEYS = ['logo_url', 'hero_url'];
 const LINK_KEYS = ['facebook', 'instagram', 'donate_url', 'whatsapp_channel'];
 

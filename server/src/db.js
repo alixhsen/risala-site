@@ -22,6 +22,7 @@ const ADDED_COLUMNS = [
   ['TeamMembers', 'member_status', "member_status TEXT NOT NULL DEFAULT 'active'"],
   ['ServiceTypes', 'color', 'color TEXT'],
   ['Users', 'password_changed_at', 'password_changed_at TEXT'],
+  ['Posts', 'team_name', 'team_name TEXT'],
 ];
 function addMissingColumns(conn) {
   for (const [table, column, ddl] of ADDED_COLUMNS) {

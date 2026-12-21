@@ -1068,6 +1068,24 @@ function statementFooter(ctx, box, bottom, s, th, text) {
   return y;
 }
 
+// The text inside the glass card: the same light 34px Alexandria with wide
+// line spacing on the details image and the text slides, smaller only when
+// it would not fit otherwise.
+function statementText(ctx, text, box, footY, s) {
+  if (!text) return;
+  const room = footY - box.top - 40 * s, maxW = box.r - box.l;
+  let size = 34 * s;
+  for (;;) {
+    ctx.font = fr(300, size);
+    const n = wrap(ctx, text, maxW, 99).length + (String(text).match(/\n/g) || []).length * 0.4;
+    if (n * size * 1.85 <= room || size <= 22 * s) break;
+    size -= 1 * s;
+  }
+  const lh = size * 1.85, n = Math.max(1, Math.floor(room / lh));
+  ctx.fillStyle = '#f6f1ec'; ctx.textAlign = 'right';
+  drawLines(ctx, wrap(ctx, text, maxW, n), box.r, box.top + 40 * s + size * 1.2, lh, size * 0.6);
+}
+
 function statementCard(ctx, W, H, o) {
   const s = Math.min(W / 1080, H / 1350), ox = (W - 1080 * s) / 2, X = (v) => ox + v * s;
   const th = stTheme(o);
@@ -1076,14 +1094,11 @@ function statementCard(ctx, W, H, o) {
   statementLogo(ctx, o, W / 2, 48 * s, s, th.accent(0.55));
   const bandTop = H - 110 * s;
   const titlesEnd = statementTitles(ctx, o, X(1000), 222 * s, 820 * s, s, th);
-  const top = Math.max(titlesEnd + 24 * s, 470 * s), bottom = bandTop - 58 * s;
-  const box = statementCardBox(ctx, X(72), top, 936 * s, bottom, s, th, `${statementHeading(o)} :`);
+  // Same card as the text slides, so the details get the same text size.
+  const top = Math.max(titlesEnd + 24 * s, 630 * s), bottom = bandTop - 35 * s;
+  const box = statementCardBox(ctx, X(80), top, 920 * s, bottom, s, th, `${statementHeading(o)} :`);
   const footY = bottom - 92 * s;
-  if (o.body) {
-    ctx.font = fr(300, 26 * s); ctx.fillStyle = '#f1ece6'; ctx.textAlign = 'right';
-    const lh = 41 * s, n = Math.max(1, Math.floor((footY - box.top - 46 * s) / lh));
-    drawLines(ctx, wrap(ctx, o.body, box.r - box.l, n), box.r, box.top + 56 * s, lh, 20 * s);
-  }
+  statementText(ctx, o.body, box, footY, s);
   statementFooter(ctx, box, bottom, s, th, o.dateLabel);
   statementBand(ctx, W, H, s, th, 'المصدر:', ST_SOURCE);
 }
@@ -1131,18 +1146,8 @@ function statementSlide(ctx, W, H, o) {
   if (o.photo) {
     const py = box.top + 30 * s, ph = footY - 30 * s - py;
     ctx.save(); rr(ctx, box.l, py, box.r - box.l + 0 * s, ph, 20 * s); ctx.clip(); photoIn(ctx, o, box.l, py, box.r - box.l, ph); ctx.restore();
-  } else if (o.quote) {
-    const room = footY - box.top - 40 * s;
-    let size = 40 * s, lines = [];
-    for (;;) {
-      ctx.font = fr(300, size);
-      lines = wrap(ctx, o.quote, box.r - box.l, 99);
-      if (lines.length * size * 1.85 <= room || size <= 26 * s) break;
-      size -= 2 * s;
-    }
-    const lh = size * 1.85, n = Math.max(1, Math.floor(room / lh));
-    ctx.fillStyle = '#f6f1ec'; ctx.textAlign = 'right';
-    drawLines(ctx, wrap(ctx, o.quote, box.r - box.l, n), box.r, box.top + 40 * s + size * 1.2, lh, size * 0.6);
+  } else {
+    statementText(ctx, o.quote, box, footY, s);
   }
   statementFooter(ctx, box, bottom, s, th, o.caption || o.dateLabel);
   statementBand(ctx, W, H, s, th, 'المصدر:', ST_SOURCE);

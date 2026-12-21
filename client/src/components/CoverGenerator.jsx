@@ -64,7 +64,6 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
     team: initialInfo?.team || '',
     body: initialInfo?.body || '',
     typeColor: initialInfo?.typeColor || '#d62a2f',
-    summary: initialInfo?.summary || '',
   });
   const set = (patch) => setO((prev) => ({ ...prev, ...patch }));
   const size = SIZES[o.size];
@@ -85,7 +84,6 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
     team: initialInfo?.team || '',
     body: initialInfo?.body || '',
     typeColor: initialInfo?.typeColor || '',
-    summary: initialInfo?.summary || '',
   };
   const sourceKey = JSON.stringify(source);
   const lastSource = useRef(source);
@@ -255,8 +253,8 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
                   <input value={o.dateLabel} maxLength={40} placeholder="مثال: ٥ تشرين الأول ٢٠٢٦" onChange={(e) => set({ dateLabel: e.target.value })} />
                 </label>
               </div>
-              <label className="field"><span>نبذة قصيرة</span>
-                <textarea rows={3} value={o.summary} maxLength={500} onChange={(e) => set({ summary: e.target.value })} />
+              <label className="field"><span>التفاصيل</span>
+                <textarea rows={4} value={o.body} onChange={(e) => set({ body: e.target.value })} />
               </label>
             </>
           )}
@@ -348,7 +346,7 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
         <p className="gen-hint">{hint} <span className="gen-px">{size.w} × {size.h} بكسل</span></p>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="gen-stage-actions">
-          <button type="button" className="btn primary" disabled={isPhotoMode && !photo} onClick={download}>
+          <button type="button" className="btn primary" disabled={isPhotoMode && !photo && o.design !== 'statement'} onClick={download}>
             <Download size={16} aria-hidden="true" /> تنزيل الصورة
           </button>
           {onUse && isPhotoMode && (

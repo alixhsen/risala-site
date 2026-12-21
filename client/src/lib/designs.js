@@ -820,16 +820,383 @@ export function drawPageNumber(ctx, W, H, n, total, key) {
   ctx.restore();
 }
 
+/* =================================================================== */
+/* 5. Statement - flag background, glass cards, numbered quotes          */
+/*    (Alexandria). Drawn on a 1080 x 1350 grid, scaled to fit the size;  */
+/*    the background and the bottom band always fill the full width.      */
+/* =================================================================== */
+
+const RX = '"Alexandria", "Cairo", "Segoe UI", Tahoma, sans-serif';
+const fr = (weight, px) => `${weight} ${Math.round(px)}px ${RX}`;
+// Stretched joins (kashida) as in «حـركـة أمـل»: a tatweel after every letter
+// that joins the next one. `n` tatweels each, for the thin display words.
+const JOINS_NEXT = /[بتثجحخسشصضطظعغفقكلمنهيئىـ]/;
+const LETTER = /[\u0621-\u064A]/;
+function kashida(text, n = 1) {
+  const t = String(text || '');
+  let out = '';
+  for (let i = 0; i < t.length; i++) {
+    out += t[i];
+    const next = t[i + 1] || '';
+    // never between lam and alef, which form the «لا» ligature
+    if (JOINS_NEXT.test(t[i]) && LETTER.test(next) && !(t[i] === 'ل' && /[اأإآ]/.test(next))) out += 'ـ'.repeat(n);
+  }
+  return out;
+}
+// Letter spacing for the thin lines (ignored where the browser lacks it).
+function spaced(ctx, px) { if ('letterSpacing' in ctx) ctx.letterSpacing = `${Math.round(px)}px`; }
+const ST = { red: '#df564d' }; // used when the post has no type colour
+const ST_SOURCE = 'جمعية الرسالة للإسعاف الصحي - بئر حسن';
+// Every colour of the statement design comes from the mission type colour.
+const hexRgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+function stTheme(o) {
+  const hex = /^#[0-9a-f]{6}$/i.test(o.typeColor || '') ? o.typeColor : ST.red;
+  const a = hexRgb(hex);
+  return {
+    hex, a,
+    accent: (al = 1) => css(a, al),
+    deep: css(mixRgb(a, [0, 0, 0], 0.9)),
+    deepRgb: mixRgb(a, [0, 0, 0], 0.9),
+    cardTop: (al) => css(mixRgb(a, [0, 0, 0], 0.83), al),
+    cardBottom: (al) => css(mixRgb(a, [0, 0, 0], 0.92), al),
+    light: css(mixRgb(a, [255, 255, 255], 0.9)),
+    lightLine: css(mixRgb(a, [255, 255, 255], 0.25)),
+    lightLabel: css(mixRgb(a, [150, 150, 150], 0.6)),
+    lightText: css(mixRgb(a, [0, 0, 0], 0.75)),
+    on: onAccent(hex),
+  };
+}
+let statementBg = null;
+let statementBgLoad = null;
+let statementEmblem = null;
+// The flag photo behind the statement design (client/public/designs).
+export function loadStatementAssets() {
+  if (!statementBgLoad) {
+    statementBgLoad = new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => { statementBg = img; resolve(); };
+      img.onerror = () => resolve();
+      img.src = '/designs/statement-bg.jpg';
+    }).then(() => new Promise((resolve) => {
+      // The team's emblem, cut out with a white outline (client/public/designs).
+      const img = new Image();
+      img.onload = () => { statementEmblem = img; resolve(); };
+      img.onerror = () => resolve();
+      img.src = '/designs/statement-logo.png';
+    }));
+  }
+  return statementBgLoad;
+}
+
+function fitWrapR(ctx, text, weight, px, minPx, maxW, maxLines) {
+  let size = px;
+  for (;;) {
+    ctx.font = fr(weight, size);
+    const all = wrap(ctx, text, maxW, 99);
+    if (all.length <= maxLines || size <= minPx) return { size, lines: wrap(ctx, text, maxW, maxLines) };
+    size -= 2;
+  }
+}
+
+// The post's photo (the flag when there is none) across the top, fading
+// into a deep shade of the mission type colour. The cover keeps it sharp,
+// the other images blur it and tint it.
+function statementBackdrop(ctx, W, H, mode, o, th) {
+  const base = mode === 'cover' ? css(mixRgb(th.a, [0, 0, 0], 0.95)) : th.deep;
+  ctx.fillStyle = base; ctx.fillRect(0, 0, W, H);
+  const bgH = mode === 'cover' ? Math.min(H * 0.64, W * 0.8) : H * 0.8;
+  const img = o.bg || statementBg;
+  if (img) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, W, bgH); ctx.clip();
+    if (mode === 'cover' && o.bg) {
+      ctx.filter = 'brightness(.85)';
+      photoIn(ctx, { ...o, photo: o.bg }, 0, 0, W, bgH);
+    } else {
+      const k = Math.max(W / img.width, bgH / img.height);
+      const dw = img.width * k, dh = img.height * k;
+      if (mode !== 'cover') ctx.filter = 'blur(16px) brightness(.72) saturate(1.1)';
+      ctx.drawImage(img, (W - dw) / 2, (bgH - dh) / 2, dw, dh);
+    }
+    ctx.filter = 'none';
+    ctx.restore();
+    ctx.fillStyle = th.accent(mode === 'cover' ? 0.12 : 0.28); ctx.fillRect(0, 0, W, bgH);
+  }
+  const from = mode === 'cover' ? 0.5 : 0.55;
+  const g = ctx.createLinearGradient(0, bgH * from, 0, bgH);
+  g.addColorStop(0, css(mode === 'cover' ? mixRgb(th.a, [0, 0, 0], 0.95) : th.deepRgb, 0));
+  g.addColorStop(1, base);
+  ctx.fillStyle = g; ctx.fillRect(0, bgH * from - 1, W, bgH * (1 - from) + 2);
+}
+
+// Bottom band: "المصدر: …" over a fine diamond lattice.
+function statementBand(ctx, W, H, s, th, label, value) {
+  const bh = 110 * s, y = H - bh;
+  ctx.fillStyle = th.light; ctx.fillRect(0, y, W, bh);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, y, W, bh); ctx.clip();
+  ctx.strokeStyle = th.accent(0.16);
+  ctx.lineWidth = 1.2 * s;
+  const step = 46 * s;
+  for (let x = -bh; x < W + bh; x += step) {
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + bh, H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + bh, y); ctx.lineTo(x, H); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.fillStyle = th.lightLine; ctx.fillRect(0, y, W, 3 * s);
+  if (!value) return;
+  ctx.font = fr(700, 27 * s);
+  const vw = ctx.measureText(value).width;
+  ctx.font = fr(300, 27 * s);
+  const lw = ctx.measureText(label).width;
+  const gap = label ? 12 * s : 0, total = vw + gap + lw, right = W / 2 + total / 2;
+  ctx.textAlign = 'right';
+  ctx.fillStyle = th.lightLabel; ctx.fillText(label, right, y + bh * 0.62);
+  ctx.font = fr(700, 27 * s); ctx.fillStyle = th.lightText;
+  ctx.fillText(value, right - lw - gap, y + bh * 0.62);
+}
+
+// Logo in a rounded glass square, with a fading rule under it.
+// The emblem inside a rounded glass square with a thin light border, like
+// the logo box of the reference statement posts. w x h is the square.
+function drawEmblem(ctx, cx, top, w, h, s) {
+  const e = statementEmblem, x = cx - w / 2, r = Math.min(w, h) * 0.2;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 22 * s; ctx.shadowOffsetY = 6 * s;
+  rr(ctx, x, top, w, h, r); ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.fill();
+  ctx.restore();
+  const g = ctx.createLinearGradient(0, top, 0, top + h);
+  g.addColorStop(0, 'rgba(255,255,255,.14)'); g.addColorStop(1, 'rgba(255,255,255,.04)');
+  rr(ctx, x, top, w, h, r); ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2 * s; ctx.stroke();
+  const pad = Math.min(w, h) * 0.07;
+  const k = Math.min((w - pad * 2) / e.width, (h - pad * 2) / e.height), dw = e.width * k, dh = e.height * k;
+  ctx.drawImage(e, cx - dw / 2, top + (h - dh) / 2, dw, dh);
+}
+
+function statementLogo(ctx, o, cx, top, s, rule) {
+  const w = 112 * s, h = 118 * s, x = cx - w / 2;
+  if (statementEmblem) {
+    drawEmblem(ctx, cx, top - 4 * s, 126 * s, 126 * s, s);
+  } else {
+    rr(ctx, x, top, w, h, 20 * s); ctx.fillStyle = 'rgba(12,10,8,.5)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.lineWidth = 1.5 * s; ctx.stroke();
+    if (o.logo) {
+      const k = Math.min((w - 26 * s) / o.logo.width, (h - 26 * s) / o.logo.height);
+      ctx.drawImage(o.logo, cx - (o.logo.width * k) / 2, top + h / 2 - (o.logo.height * k) / 2, o.logo.width * k, o.logo.height * k);
+    }
+  }
+  if (rule) {
+    const y = top + h + 22 * s;
+    const g = ctx.createLinearGradient(cx - 190 * s, 0, cx + 190 * s, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, rule); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(cx - 190 * s, y, 380 * s, 1.5 * s);
+  }
+}
+
+const statementHeading = (o) => String(o.team || o.line3 || o.line1 || '').trim();
+const statementKicker = (o) => String(o.kicker || 'صادر عن').trim();
+
+// Pill + thin kicker + bold heading + one-line topic, right aligned.
+function statementTitles(ctx, o, r, top, maxW, s, th) {
+  let y = top;
+  if (o.typeLabel) {
+    ctx.font = fr(700, 25 * s);
+    const t = clip(ctx, o.typeLabel, maxW * 0.7);
+    const pw = ctx.measureText(t).width + 50 * s, ph = 46 * s;
+    rr(ctx, r - pw, y, pw, ph, ph / 2);
+    ctx.fillStyle = th.cardTop(0.4); ctx.fill();
+    ctx.strokeStyle = th.accent(0.85); ctx.lineWidth = 1.8 * s; ctx.stroke();
+    ctx.fillStyle = css(mixRgb(th.a, [255, 255, 255], 0.25)); ctx.textAlign = 'right'; ctx.fillText(t, r - 25 * s, y + ph * 0.68);
+    y += ph + 20 * s;
+  }
+  ctx.textAlign = 'right';
+  ctx.font = fr(200, 48 * s); ctx.fillStyle = '#efe9e2'; spaced(ctx, 3 * s);
+  ctx.fillText(clip(ctx, statementKicker(o), maxW), r, y + 48 * s); y += 70 * s;
+  spaced(ctx, 0);
+  const head = fitWrapR(ctx, kashida(statementHeading(o)), 600, 74 * s, 40 * s, maxW, 1);
+  ctx.font = fr(600, head.size); ctx.fillStyle = '#fff';
+  ctx.fillText(head.lines[0] || '', r, y + head.size * 0.95); y += head.size * 1.15;
+  if (o.title) {
+    const t = fitWrapR(ctx, o.title, 300, 40 * s, 28 * s, maxW, 2);
+    ctx.font = fr(300, t.size); ctx.fillStyle = '#f4efe9';
+    y = drawLines(ctx, t.lines, r, y + t.size * 1.15, t.size * 1.4);
+  }
+  return y;
+}
+
+function statementCover(ctx, W, H, o) {
+  const s = Math.min(W / 1080, H / 1350), ox = (W - 1080 * s) / 2, cx = W / 2;
+  const Y = (v) => H * (v / 1350);
+  const th = stTheme(o);
+  ctx.direction = 'rtl';
+  statementBackdrop(ctx, W, H, 'cover', { ...o, bg: o.bg || o.photo }, th);
+  ctx.textAlign = 'center';
+  // The post title is the big line; the team and the type sit under it.
+  const big = String(o.title || statementHeading(o));
+  const head = fitWrapR(ctx, big, 600, 100 * s, 58 * s, 1080 * s - 130 * s, 2);
+  ctx.font = fr(600, head.size); ctx.fillStyle = '#fff';
+  const hl = head.size * 1.2, hy = Y(800) - (head.lines.length - 1) * hl;
+  drawLines(ctx, head.lines, cx, hy, hl);
+  let y = Y(800) + 30 * s;
+  ctx.fillStyle = th.accent(); ctx.fillRect(cx - 60 * s, y, 120 * s, 5 * s);
+  y += 30 * s;
+  if (o.typeLabel) {
+    ctx.font = fr(200, 64 * s); ctx.fillStyle = '#f2f2f2';
+    const thin = ctx.measureText(kashida(o.typeLabel, 3)).width < 900 * s ? kashida(o.typeLabel, 3) : o.typeLabel;
+    ctx.fillText(clip(ctx, thin, 900 * s), cx, y + 58 * s); y += 84 * s;
+  }
+  if (o.title && statementHeading(o)) {
+    ctx.font = fr(600, 36 * s); ctx.fillStyle = css(mixRgb(th.a, [255, 255, 255], 0.55));
+    ctx.fillText(clip(ctx, kashida(statementHeading(o)), 900 * s), cx, y + 40 * s);
+  }
+  // logo box + date
+  const lw = 92 * s, lh = 98 * s, ly = H - 172 * s;
+  if (statementEmblem) drawEmblem(ctx, cx, ly - 12 * s, 120 * s, 120 * s, s);
+  else {
+    rr(ctx, cx - lw / 2, ly, lw, lh, 16 * s); ctx.fillStyle = '#000'; ctx.fill();
+    ctx.strokeStyle = th.accent(0.9); ctx.lineWidth = 2.5 * s; ctx.stroke();
+  }
+  if (o.logo && !statementEmblem) {
+    const k = Math.min((lw - 18 * s) / o.logo.width, (lh - 18 * s) / o.logo.height);
+    ctx.drawImage(o.logo, cx - (o.logo.width * k) / 2, ly + lh / 2 - (o.logo.height * k) / 2, o.logo.width * k, o.logo.height * k);
+  }
+  if (o.dateLabel) {
+    ctx.font = fr(400, 26 * s); ctx.fillStyle = '#cfcfcf'; ctx.textAlign = 'right';
+    ctx.fillText(o.dateLabel, ox + 1000 * s, ly + lh * 0.62);
+  }
+}
+
+// The glass card with its label; returns the content box below the label.
+function statementCardBox(ctx, x, top, w, bottom, s, th, label) {
+  rr(ctx, x, top, w, bottom - top, 32 * s);
+  const g = ctx.createLinearGradient(0, top, 0, bottom);
+  g.addColorStop(0, th.cardTop(0.88)); g.addColorStop(1, th.cardBottom(0.96));
+  ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 1.5 * s; ctx.stroke();
+  const r = x + w - 57 * s;
+  ctx.font = fr(600, 34 * s);
+  const t = clip(ctx, label, w - 160 * s);
+  const lw = ctx.measureText(t).width + 56 * s, lh = 82 * s;
+  rr(ctx, r - lw, top + 45 * s, lw, lh, 13 * s);
+  ctx.fillStyle = th.hex; ctx.fill();
+  ctx.fillStyle = th.on; ctx.textAlign = 'right';
+  ctx.fillText(t, r - 28 * s, top + 45 * s + lh * 0.64);
+  return { r, l: x + 57 * s, top: top + 45 * s + lh };
+}
+
+function statementFooter(ctx, box, bottom, s, th, text) {
+  const y = bottom - 92 * s;
+  ctx.fillStyle = th.accent(0.3);
+  ctx.fillRect(box.l, y, box.r - box.l, 1.5 * s);
+  const by = bottom - 44 * s;
+  ctx.fillStyle = th.hex;
+  ctx.beginPath(); ctx.arc(box.r - 4 * s, by - 9 * s, 6 * s, 0, Math.PI * 2); ctx.fill();
+  ctx.font = fr(300, 24 * s); ctx.fillStyle = '#dcd5cf'; ctx.textAlign = 'right';
+  ctx.fillText(clip(ctx, text || '', box.r - box.l - 30 * s), box.r - 22 * s, by);
+  return y;
+}
+
+// The text inside the glass card: the same light 34px Alexandria with wide
+// line spacing on the details image and the text slides, smaller only when
+// it would not fit otherwise.
+function statementText(ctx, text, box, footY, s) {
+  if (!text) return;
+  const room = footY - box.top - 40 * s, maxW = box.r - box.l;
+  let size = 34 * s;
+  for (;;) {
+    ctx.font = fr(300, size);
+    const n = wrap(ctx, text, maxW, 99).length + (String(text).match(/\n/g) || []).length * 0.4;
+    if (n * size * 1.85 <= room || size <= 22 * s) break;
+    size -= 1 * s;
+  }
+  const lh = size * 1.85, n = Math.max(1, Math.floor(room / lh));
+  ctx.fillStyle = '#f6f1ec'; ctx.textAlign = 'right';
+  drawLines(ctx, wrap(ctx, text, maxW, n), box.r, box.top + 40 * s + size * 1.2, lh, size * 0.6);
+}
+
+function statementCard(ctx, W, H, o) {
+  const s = Math.min(W / 1080, H / 1350), ox = (W - 1080 * s) / 2, X = (v) => ox + v * s;
+  const th = stTheme(o);
+  ctx.direction = 'rtl';
+  statementBackdrop(ctx, W, H, 'blur', { ...o, bg: o.bg || o.photo }, th);
+  statementLogo(ctx, o, W / 2, 48 * s, s, th.accent(0.55));
+  const bandTop = H - 110 * s;
+  const titlesEnd = statementTitles(ctx, o, X(1000), 222 * s, 820 * s, s, th);
+  // Same card as the text slides, so the details get the same text size.
+  const top = Math.max(titlesEnd + 24 * s, 630 * s), bottom = bandTop - 35 * s;
+  const box = statementCardBox(ctx, X(80), top, 920 * s, bottom, s, th, `${statementHeading(o)} :`);
+  const footY = bottom - 92 * s;
+  statementText(ctx, o.body, box, footY, s);
+  statementFooter(ctx, box, bottom, s, th, o.dateLabel);
+  statementBand(ctx, W, H, s, th, '', 'مركز الإمام علي الهادي (ع) التطوعي - بئر حسن');
+}
+
+// An extra photo: the photo across the whole image, the type colour fading
+// up from the bottom, and the logo. Nothing else.
+function statementPhoto(ctx, W, H, o, th, s) {
+  photoIn(ctx, o, 0, 0, W, H);
+  const g = ctx.createLinearGradient(0, H * 0.45, 0, H);
+  g.addColorStop(0, th.accent(0)); g.addColorStop(0.5, th.accent(0.38)); g.addColorStop(1, css(mixRgb(th.a, [0, 0, 0], 0.55), 0.96));
+  ctx.fillStyle = g; ctx.fillRect(0, H * 0.45, W, H * 0.55 + 1);
+  const t = ctx.createLinearGradient(0, 0, 0, H * 0.2);
+  t.addColorStop(0, css(th.deepRgb, 0.45)); t.addColorStop(1, css(th.deepRgb, 0));
+  ctx.fillStyle = t; ctx.fillRect(0, 0, W, H * 0.2);
+  ctx.fillStyle = th.hex; ctx.fillRect(0, H - 8 * s, W, 8 * s);
+  statementLogo(ctx, o, W / 2, H - 250 * s, s, null);
+  // The association's name under the logo.
+  ctx.direction = 'rtl'; ctx.textAlign = 'center';
+  ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 10 * s;
+  ctx.font = fr(500, 32 * s); ctx.fillStyle = '#fff';
+  ctx.fillText(clip(ctx, 'جمعية الرسالة للإسعاف الصحي - بئر حسن', W - 80 * s), W / 2, H - 72 * s);
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+}
+
+// A numbered slide: the quote box with its number, then either one
+// paragraph of the text (o.quote) or one of the post's photos (o.photo).
+function statementSlide(ctx, W, H, o) {
+  const s = Math.min(W / 1080, H / 1350), ox = (W - 1080 * s) / 2, X = (v) => ox + v * s;
+  const th = stTheme(o);
+  ctx.direction = 'rtl';
+  if (o.photo) { statementPhoto(ctx, W, H, o, th, s); return; }
+  statementBackdrop(ctx, W, H, 'blur', o, th);
+  statementLogo(ctx, o, W / 2, 48 * s, s, th.accent(0.55));
+  const bandTop = H - 110 * s;
+  // quote box
+  const nx = X(110), ny = 230 * s, nw = 280 * s, nh = 340 * s;
+  rr(ctx, nx, ny, nw, nh, 34 * s); ctx.fillStyle = th.cardTop(0.5); ctx.fill();
+  ctx.strokeStyle = th.accent(0.55); ctx.lineWidth = 1.5 * s; ctx.stroke();
+  ctx.textAlign = 'center'; ctx.fillStyle = th.hex; ctx.font = fr(700, 260 * s);
+  ctx.fillText('\u201D', nx + nw / 2, ny + nh * 0.86);
+  statementTitles(ctx, o, X(1000), 240 * s, 560 * s, s, th);
+  const top = 630 * s, bottom = bandTop - 35 * s;
+  const box = statementCardBox(ctx, X(80), top, 920 * s, bottom, s, th, `${statementHeading(o)} :`);
+  const footY = bottom - 92 * s;
+  if (o.photo) {
+    const py = box.top + 30 * s, ph = footY - 30 * s - py;
+    ctx.save(); rr(ctx, box.l, py, box.r - box.l + 0 * s, ph, 20 * s); ctx.clip(); photoIn(ctx, o, box.l, py, box.r - box.l, ph); ctx.restore();
+  } else {
+    statementText(ctx, o.quote, box, footY, s);
+  }
+  statementFooter(ctx, box, bottom, s, th, o.caption || o.dateLabel);
+  statementBand(ctx, W, H, s, th, 'المصدر:', ST_SOURCE);
+}
+
 /* ------------------------------------------------------------------ registry */
 
 // Every design gets its dates with English digits.
-const prep = (draw) => (ctx, W, H, o) => draw(ctx, W, H, { ...o, dateLabel: latinDigits(o.dateLabel) });
+// Every design gets its dates with English digits, and the text under the
+// title is always the details (there is no separate short summary).
+const prep = (draw) => (ctx, W, H, o) => draw(ctx, W, H, { ...o, summary: o.body || '', dateLabel: latinDigits(o.dateLabel) });
 
 export const DESIGNS = [
   { key: 'editorial', title: 'تحريري', text: 'صورة كاملة ولوح داكن مائل بحافة حمراء وعنوان كبير', swatch: ['#0c1f15', '#d62a2f'], cover: prep(editorialCover), card: prep(editorialCard) },
   { key: 'minimal', title: 'بسيط', text: 'خلفية ورقية هادئة وصورة بزوايا مستديرة وبطاقة تاريخ', swatch: ['#f5f4ef', '#1f8a3b'], cover: prep(minimalCover), card: prep(minimalCard) },
   { key: 'night', title: 'زجاجي ليلي', text: 'صورة بلون أخضر ولوح زجاجي ولمسات ذهبية', swatch: ['#123524', '#c9a45c'], cover: prep(nightCover), card: prep(nightCard) },
   { key: 'heritage', title: 'تراثي', text: 'زخرفة إسلامية وصورة داخل محراب وزخارف ذهبية', swatch: ['#f7f2e8', '#0d3b22'], cover: prep(heritageCover), card: prep(heritageCard) },
+  { key: 'statement', title: 'بيان', text: 'صورة المنشور خلفيةً بلون نوع المهمة وبطاقات زجاجية وشرائح للنص', swatch: ['#170506', '#df564d'], cover: prep(statementCover), card: prep(statementCard), slide: prep(statementSlide), ownNumbers: true, noNumbers: true, quotes: true },
 ];
 export const designByKey = (key) => DESIGNS.find((d) => d.key === key);
 
@@ -843,4 +1210,8 @@ export const savedDesign = () => {
 export const saveDesign = (key) => { try { localStorage.setItem(STORE, key); } catch { /* private mode */ } };
 
 // Font weights the designs use; load them before drawing.
-export const loadDesignFonts = () => Promise.all([400, 600, 700, 800].map((w) => document.fonts.load(`${w} 40px "Cairo"`, 'نشاط 05')));
+export const loadDesignFonts = () => Promise.all([
+  ...[400, 600, 700, 800].map((w) => document.fonts.load(`${w} 40px "Cairo"`, 'نشاط 05')),
+  ...[200, 300, 400, 600, 700].map((w) => document.fonts.load(`${w} 40px "Alexandria"`, 'بيان 05')),
+  loadStatementAssets(),
+]);

@@ -1079,7 +1079,13 @@ function statementPhoto(ctx, W, H, o, th, s) {
   t.addColorStop(0, css(th.deepRgb, 0.45)); t.addColorStop(1, css(th.deepRgb, 0));
   ctx.fillStyle = t; ctx.fillRect(0, 0, W, H * 0.2);
   ctx.fillStyle = th.hex; ctx.fillRect(0, H - 8 * s, W, 8 * s);
-  statementLogo(ctx, o, W / 2, H - 190 * s, s, null);
+  statementLogo(ctx, o, W / 2, H - 250 * s, s, null);
+  // The association's name under the logo.
+  ctx.direction = 'rtl'; ctx.textAlign = 'center';
+  ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 10 * s;
+  ctx.font = fr(600, 32 * s); ctx.fillStyle = '#fff';
+  ctx.fillText(clip(ctx, 'جمعية الرسالة للإسعاف الصحي - بئر حسن', W - 80 * s), W / 2, H - 72 * s);
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
 }
 
 // A numbered slide: the quote box with its number, then either one

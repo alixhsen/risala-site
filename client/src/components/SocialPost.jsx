@@ -9,6 +9,8 @@ const H = 1350;
 const NO_CROP = { zoom: 1, posX: 0, posY: 0 };
 // Photo height on the details image, as a share of the image height.
 const DETAIL_PHOTO = { classic: 0.45, editorial: 0.3, minimal: 0.3, night: 0.3, heritage: 0.3 };
+// The post text split into paragraphs, for designs with one quote per slide.
+const paragraphs = (text) => String(text || '').split(/\n\s*\n|\n/).map((p) => p.trim()).filter(Boolean).slice(0, 8);
 const fileName = (base, suffix) => `${(base || 'منشور').replace(/[\\/:*?"<>|]/g, '').trim() || 'منشور'}-${suffix}.jpg`;
 
 // Draws onto a fresh canvas and saves it as a JPEG.
@@ -93,7 +95,7 @@ function SocialCard({ draw, label, text, file, crop, onCrop, children }) {
 // the cover, the details image (date, team and full text) and one designed
 // slide per extra photo, all in the chosen style and numbered as one set.
 // Every image keeps its own photo position and zoom.
-export default function SocialPost({ settings, title, coverUrl, dateLabel, typeLabel, typeColor, summary, body, team, photos = [] }) {
+export default function SocialPost({ settings, title, coverUrl, dateLabel, typeLabel, typeColor, summary, body, team, kicker, photos = [] }) {
   const [cover, setCover] = useState(null);
   const [coverFailed, setCoverFailed] = useState(false);
   const [extra, setExtra] = useState({}); // url -> image
@@ -102,6 +104,7 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
   const [crops, setCrops] = useState({});
   const [detailH, setDetailH] = useState(null);
   const [numbered, setNumbered] = useState(true);
+  const [withQuotes, setWithQuotes] = useState(true);
   const [designKey, setDesignKey] = useState(savedDesign);
   const design = designByKey(designKey);
   const pickDesign = (key) => { saveDesign(key); setDesignKey(key); setDetailH(null); };
@@ -148,47 +151,58 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
   }, [photosKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const slides = photos.filter((u) => extra[u]);
-  const hasCover = !!(coverUrl && cover);
+  // The statement style draws its own background, so it needs no cover photo.
+  const ownBackground = designKey === 'statement';
+  const hasCover = !!(coverUrl && cover) || ownBackground;
   // The classic look needs the cover photo for its details image too.
   const hasDetails = hasCover || !!design;
-  const total = (hasCover ? 1 : 0) + (hasDetails ? 1 : 0) + slides.length;
+  const quotes = design?.quotes && withQuotes ? paragraphs(body) : [];
+  const total = (hasCover ? 1 : 0) + (hasDetails ? 1 : 0) + quotes.length + slides.length;
+  const own = !!design?.ownNumbers;
   const showNumbers = numbered && total > 1;
 
   const base = useMemo(() => ({
     logo, color: 'green',
     line1: settings.line1, line3: settings.line3,
     phone: settings.phone, instagramHandle: instagramHandle(settings.instagram),
-    dateLabel, typeColor,
-  }), [logo, settings, dateLabel, typeColor]);
+    dateLabel, typeColor, team, kicker,
+  }), [logo, settings, dateLabel, typeColor, team, kicker]);
 
   const coverCrop = cropOf('cover');
   const detailCrop = cropOf('details');
   const drawCoverImg = useMemo(() => {
-    const o = { ...base, photo: cover, ...coverCrop, title, typeLabel, summary };
     const n = 1;
+    const o = { ...base, photo: cover, ...coverCrop, title, typeLabel, summary, n, total: showNumbers ? total : 0 };
     return (ctx) => {
       if (design) design.cover(ctx, W, H, o); else drawSocial(ctx, W, H, { ...o, body: summary });
-      if (showNumbers) drawPageNumber(ctx, W, H, n, total, designKey);
+      if (showNumbers && !own) drawPageNumber(ctx, W, H, n, total, designKey);
     };
-  }, [base, cover, coverCrop, title, typeLabel, summary, design, designKey, showNumbers, total]);
+  }, [base, cover, coverCrop, title, typeLabel, summary, design, designKey, showNumbers, total, own]);
 
   const drawDetailsImg = useMemo(() => {
-    const o = { ...base, photo: cover, ...detailCrop, photoH: cover ? photoH : undefined, title, typeLabel, team, body };
     const n = hasCover ? 2 : 1;
+    const o = { ...base, photo: cover, ...detailCrop, photoH: cover ? photoH : undefined, title, typeLabel, team, body, n, total: showNumbers ? total : 0 };
     return (ctx) => {
       if (design) design.card(ctx, W, H, o); else drawSocial(ctx, W, H, { ...o, title: '', typeLabel: '' });
-      if (showNumbers) drawPageNumber(ctx, W, H, n, total, designKey);
+      if (showNumbers && !own) drawPageNumber(ctx, W, H, n, total, designKey);
     };
-  }, [base, cover, detailCrop, photoH, title, typeLabel, team, body, design, designKey, hasCover, showNumbers, total]);
+  }, [base, cover, detailCrop, photoH, title, typeLabel, team, body, design, designKey, hasCover, showNumbers, total, own]);
+
+  // One slide per paragraph, for designs that quote the text (numbered 1, 2…).
+  const quoteDraws = useMemo(() => quotes.map((quote, i) => {
+    const n = (hasCover ? 1 : 0) + (hasDetails ? 1 : 0) + i + 1;
+    const o = { ...base, title, typeLabel, quote, caption: title ? `تعليقاً على: ${title}` : dateLabel, n, total: showNumbers ? total : 0 };
+    return (ctx) => design.slide(ctx, W, H, o);
+  }), [quotes.join('|'), base, title, typeLabel, dateLabel, design, hasCover, hasDetails, showNumbers, total]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const slideDraws = useMemo(() => slides.map((url, i) => {
-    const o = { ...base, photo: extra[url], ...(crops[url] || NO_CROP), title };
-    const n = (hasCover ? 1 : 0) + (hasDetails ? 1 : 0) + i + 1;
+    const n = (hasCover ? 1 : 0) + (hasDetails ? 1 : 0) + quotes.length + i + 1;
+    const o = { ...base, photo: extra[url], ...(crops[url] || NO_CROP), title, typeLabel, n, total: showNumbers ? total : 0 };
     return (ctx) => {
-      drawSlide(ctx, W, H, o, designKey);
-      if (showNumbers) drawPageNumber(ctx, W, H, n, total, designKey);
+      if (design?.slide) design.slide(ctx, W, H, o); else drawSlide(ctx, W, H, o, designKey);
+      if (showNumbers && !own) drawPageNumber(ctx, W, H, n, total, designKey);
     };
-  }), [slides.join('|'), extra, crops, base, title, designKey, hasCover, hasDetails, showNumbers, total]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [slides.join('|'), extra, crops, base, title, typeLabel, design, designKey, hasCover, hasDetails, quotes.length, showNumbers, total, own]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [savingAll, setSavingAll] = useState(false);
   async function downloadAll() {
@@ -196,6 +210,7 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
     const list = [
       ...(hasCover ? [[drawCoverImg, 'غلاف']] : []),
       ...(hasDetails ? [[drawDetailsImg, 'تفاصيل']] : []),
+      ...quoteDraws.map((d, i) => [d, `نص-${i + 1}`]),
       ...slideDraws.map((d, i) => [d, `صورة-${i + 1}`]),
     ];
     for (let i = 0; i < list.length; i++) {
@@ -208,7 +223,7 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
   }
 
   if (coverFailed) return <p className="error">تعذّر تحميل صورة الغلاف.</p>;
-  if (!fontsReady || (coverUrl && !cover)) return <p className="muted">جارٍ تجهيز الصور…</p>;
+  if (!fontsReady || (coverUrl && !cover && !ownBackground)) return <p className="muted">جارٍ تجهيز الصور…</p>;
 
   const waiting = photos.filter((u) => extra[u] === undefined).length;
   const failed = photos.filter((u) => extra[u] === false).length;
@@ -225,10 +240,16 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
           <input type="checkbox" checked={numbered} onChange={(e) => setNumbered(e.target.checked)} />
           <Hash size={15} aria-hidden="true" /> ترقيم الصور ({total})
         </label>
+        {design?.quotes && (
+          <label className="social-check">
+            <input type="checkbox" checked={withQuotes} onChange={(e) => setWithQuotes(e.target.checked)} />
+            شريحة لكل فقرة من النص ({paragraphs(body).length})
+          </label>
+        )}
         {!team && <span className="social-note">لم يُحدَّد الفريق، فلن يظهر اسمه على الصور. اختره من «المعلومات الأساسية».</span>}
       </div>
 
-      {!coverUrl && (
+      {!coverUrl && !ownBackground && (
         <p className="hint"><ImageOff size={15} aria-hidden="true" /> {design
           ? 'ارفع صورة الغلاف لتُنشأ صورة الغلاف أيضاً.'
           : 'ارفع صورة الغلاف أولاً، أو اختر نمطاً آخر لإنشاء صورة التفاصيل الآن.'}</p>
@@ -243,7 +264,7 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
             file={fileName(title, 'غلاف')}
             draw={drawCoverImg}
             crop={coverCrop}
-            onCrop={setCrop('cover')}
+            onCrop={cover && !ownBackground ? setCrop('cover') : null}
           />
         )}
         {hasDetails && (
@@ -253,9 +274,9 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
             file={fileName(title, 'تفاصيل')}
             draw={drawDetailsImg}
             crop={detailCrop}
-            onCrop={cover ? setCrop('details') : null}
+            onCrop={cover && !ownBackground ? setCrop('details') : null}
           >
-            {cover && (
+            {cover && !ownBackground && (
               <div className="social-ctl">
                 <MoveVertical size={15} aria-hidden="true" />
                 <span>ارتفاع الصورة</span>
@@ -265,6 +286,15 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
             )}
           </SocialCard>
         )}
+        {quoteDraws.map((draw, i) => (
+          <SocialCard
+            key={`q${i}`}
+            label={`الفقرة ${i + 1}`}
+            text="من نص المنشور"
+            file={fileName(title, `نص-${i + 1}`)}
+            draw={draw}
+          />
+        ))}
         {slides.map((url, i) => (
           <SocialCard
             key={url}

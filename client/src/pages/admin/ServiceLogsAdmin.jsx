@@ -183,6 +183,7 @@ export default function ServiceLogsAdmin() {
               summary={form.notes}
               body={form.notes}
               team={imageTeam}
+              kicker="خدمة قدّمها"
             />
           </FormSection>
 

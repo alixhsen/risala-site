@@ -348,7 +348,7 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
         <p className="gen-hint">{hint} <span className="gen-px">{size.w} × {size.h} بكسل</span></p>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="gen-stage-actions">
-          <button type="button" className="btn primary" disabled={isPhotoMode && !photo} onClick={download}>
+          <button type="button" className="btn primary" disabled={isPhotoMode && !photo && o.design !== 'statement'} onClick={download}>
             <Download size={16} aria-hidden="true" /> تنزيل الصورة
           </button>
           {onUse && isPhotoMode && (

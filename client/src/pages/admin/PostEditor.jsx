@@ -19,6 +19,8 @@ const EMPTY = {
   cover_url: '', event_date: '', team_name: '', status: 'draft', images: [], paramedic_ids: [],
 };
 const CATEGORY_ICON = { mission: Siren, activity: Activity, news: Newspaper };
+// The thin line above the team's name in the statement image design.
+const KICKER = { mission: 'مهمة نفّذها', activity: 'نشاط أقامه', news: 'خبر صادر عن' };
 const STATUS_TONE = { draft: 'draft', pending: 'pending', published: 'published' };
 
 export default function PostEditor() {
@@ -227,6 +229,7 @@ export default function PostEditor() {
               summary={post.summary}
               body={post.body}
               team={post.team_name}
+              kicker={KICKER[post.category]}
               photos={post.images.filter((m) => m.kind !== 'video').map((m) => m.url)}
             />
           </FormSection>

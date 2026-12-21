@@ -944,7 +944,7 @@ function statementBand(ctx, W, H, s, th, label, value) {
   const vw = ctx.measureText(value).width;
   ctx.font = fr(300, 27 * s);
   const lw = ctx.measureText(label).width;
-  const gap = 12 * s, total = vw + gap + lw, right = W / 2 + total / 2;
+  const gap = label ? 12 * s : 0, total = vw + gap + lw, right = W / 2 + total / 2;
   ctx.textAlign = 'right';
   ctx.fillStyle = th.lightLabel; ctx.fillText(label, right, y + bh * 0.62);
   ctx.font = fr(700, 27 * s); ctx.fillStyle = th.lightText;
@@ -1100,7 +1100,7 @@ function statementCard(ctx, W, H, o) {
   const footY = bottom - 92 * s;
   statementText(ctx, o.body, box, footY, s);
   statementFooter(ctx, box, bottom, s, th, o.dateLabel);
-  statementBand(ctx, W, H, s, th, 'المصدر:', ST_SOURCE);
+  statementBand(ctx, W, H, s, th, '', 'مركز الإمام علي الهادي (ع) التطوعي - بئر حسن');
 }
 
 // An extra photo: the photo across the whole image, the type colour fading

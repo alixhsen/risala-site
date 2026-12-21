@@ -1068,12 +1068,27 @@ function statementCard(ctx, W, H, o) {
   statementBand(ctx, W, H, s, th, 'المصدر:', o.line1 || '');
 }
 
+// An extra photo: the photo across the whole image, the type colour fading
+// up from the bottom, and the logo. Nothing else.
+function statementPhoto(ctx, W, H, o, th, s) {
+  photoIn(ctx, o, 0, 0, W, H);
+  const g = ctx.createLinearGradient(0, H * 0.45, 0, H);
+  g.addColorStop(0, th.accent(0)); g.addColorStop(0.5, th.accent(0.38)); g.addColorStop(1, css(mixRgb(th.a, [0, 0, 0], 0.55), 0.96));
+  ctx.fillStyle = g; ctx.fillRect(0, H * 0.45, W, H * 0.55 + 1);
+  const t = ctx.createLinearGradient(0, 0, 0, H * 0.2);
+  t.addColorStop(0, css(th.deepRgb, 0.45)); t.addColorStop(1, css(th.deepRgb, 0));
+  ctx.fillStyle = t; ctx.fillRect(0, 0, W, H * 0.2);
+  ctx.fillStyle = th.hex; ctx.fillRect(0, H - 8 * s, W, 8 * s);
+  statementLogo(ctx, o, W / 2, H - 190 * s, s, null);
+}
+
 // A numbered slide: the quote box with its number, then either one
 // paragraph of the text (o.quote) or one of the post's photos (o.photo).
 function statementSlide(ctx, W, H, o) {
   const s = Math.min(W / 1080, H / 1350), ox = (W - 1080 * s) / 2, X = (v) => ox + v * s;
   const th = stTheme(o);
   ctx.direction = 'rtl';
+  if (o.photo) { statementPhoto(ctx, W, H, o, th, s); return; }
   statementBackdrop(ctx, W, H, 'blur', o, th);
   statementLogo(ctx, o, W / 2, 48 * s, s, th.accent(0.55));
   const bandTop = H - 110 * s;

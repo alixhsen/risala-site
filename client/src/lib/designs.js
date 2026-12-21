@@ -846,6 +846,7 @@ function kashida(text, n = 1) {
 // Letter spacing for the thin lines (ignored where the browser lacks it).
 function spaced(ctx, px) { if ('letterSpacing' in ctx) ctx.letterSpacing = `${Math.round(px)}px`; }
 const ST = { red: '#df564d' }; // used when the post has no type colour
+const ST_SOURCE = 'جمعية الرسالة للإسعاف الصحي - بئر حسن';
 // Every colour of the statement design comes from the mission type colour.
 const hexRgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
@@ -1084,7 +1085,7 @@ function statementCard(ctx, W, H, o) {
     drawLines(ctx, wrap(ctx, o.body, box.r - box.l, n), box.r, box.top + 56 * s, lh, 20 * s);
   }
   statementFooter(ctx, box, bottom, s, th, o.dateLabel);
-  statementBand(ctx, W, H, s, th, 'المصدر:', o.line1 || '');
+  statementBand(ctx, W, H, s, th, 'المصدر:', ST_SOURCE);
 }
 
 // An extra photo: the photo across the whole image, the type colour fading
@@ -1144,7 +1145,7 @@ function statementSlide(ctx, W, H, o) {
     drawLines(ctx, wrap(ctx, o.quote, box.r - box.l, n), box.r, box.top + 40 * s + size * 1.2, lh, size * 0.6);
   }
   statementFooter(ctx, box, bottom, s, th, o.caption || o.dateLabel);
-  statementBand(ctx, W, H, s, th, 'المصدر:', o.line1 || '');
+  statementBand(ctx, W, H, s, th, 'المصدر:', ST_SOURCE);
 }
 
 /* ------------------------------------------------------------------ registry */

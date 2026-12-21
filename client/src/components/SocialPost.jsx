@@ -193,7 +193,7 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
   // One slide per paragraph, for designs that quote the text (numbered 1, 2…).
   const quoteDraws = useMemo(() => quotes.map((quote, i) => {
     const n = (hasCover ? 1 : 0) + (hasDetails ? 1 : 0) + i + 1;
-    const o = { ...base, title, typeLabel, quote, caption: title ? `تعليقاً على: ${title}` : dateLabel, n, total: showNumbers ? total : 0 };
+    const o = { ...base, title, typeLabel, quote, caption: 'مركز الإمام علي الهادي(ع) التطوعي - بئر حسن', n, total: showNumbers ? total : 0 };
     return (ctx) => design.slide(ctx, W, H, o);
   }), [quotes.join('|'), base, title, typeLabel, dateLabel, design, hasCover, hasDetails, showNumbers, total]); // eslint-disable-line react-hooks/exhaustive-deps
 

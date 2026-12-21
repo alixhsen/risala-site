@@ -159,14 +159,16 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
   const quotes = design?.quotes && withQuotes ? paragraphs(body) : [];
   const total = (hasCover ? 1 : 0) + (hasDetails ? 1 : 0) + quotes.length + slides.length;
   const own = !!design?.ownNumbers;
-  const showNumbers = numbered && total > 1;
+  const showNumbers = numbered && total > 1 && !design?.noNumbers;
 
   const base = useMemo(() => ({
     logo, color: 'green',
     line1: settings.line1, line3: settings.line3,
     phone: settings.phone, instagramHandle: instagramHandle(settings.instagram),
     dateLabel, typeColor, team, kicker,
-  }), [logo, settings, dateLabel, typeColor, team, kicker]);
+    // The statement style puts the post's photo behind every image.
+    bg: designKey === 'statement' ? cover : undefined,
+  }), [logo, settings, dateLabel, typeColor, team, kicker, designKey, cover]);
 
   const coverCrop = cropOf('cover');
   const detailCrop = cropOf('details');
@@ -236,10 +238,10 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
       </div>
 
       <div className="social-options">
-        <label className="social-check">
+        {!design?.noNumbers && <label className="social-check">
           <input type="checkbox" checked={numbered} onChange={(e) => setNumbered(e.target.checked)} />
           <Hash size={15} aria-hidden="true" /> ترقيم الصور ({total})
-        </label>
+        </label>}
         {design?.quotes && (
           <label className="social-check">
             <input type="checkbox" checked={withQuotes} onChange={(e) => setWithQuotes(e.target.checked)} />
@@ -264,7 +266,7 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
             file={fileName(title, 'غلاف')}
             draw={drawCoverImg}
             crop={coverCrop}
-            onCrop={cover && !ownBackground ? setCrop('cover') : null}
+            onCrop={cover ? setCrop('cover') : null}
           />
         )}
         {hasDetails && (

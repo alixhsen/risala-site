@@ -95,7 +95,7 @@ function SocialCard({ draw, label, text, file, crop, onCrop, children }) {
 // the cover, the details image (date, team and full text) and one designed
 // slide per extra photo, all in the chosen style and numbered as one set.
 // Every image keeps its own photo position and zoom.
-export default function SocialPost({ settings, title, coverUrl, dateLabel, typeLabel, typeColor, summary, body, team, kicker, photos = [] }) {
+export default function SocialPost({ settings, title, coverUrl, dateLabel, typeLabel, typeColor, body, team, kicker, photos = [] }) {
   const [cover, setCover] = useState(null);
   const [coverFailed, setCoverFailed] = useState(false);
   const [extra, setExtra] = useState({}); // url -> image
@@ -174,12 +174,12 @@ export default function SocialPost({ settings, title, coverUrl, dateLabel, typeL
   const detailCrop = cropOf('details');
   const drawCoverImg = useMemo(() => {
     const n = 1;
-    const o = { ...base, photo: cover, ...coverCrop, title, typeLabel, summary, n, total: showNumbers ? total : 0 };
+    const o = { ...base, photo: cover, ...coverCrop, title, typeLabel, body, n, total: showNumbers ? total : 0 };
     return (ctx) => {
-      if (design) design.cover(ctx, W, H, o); else drawSocial(ctx, W, H, { ...o, body: summary });
+      if (design) design.cover(ctx, W, H, o); else drawSocial(ctx, W, H, o);
       if (showNumbers && !own) drawPageNumber(ctx, W, H, n, total, designKey);
     };
-  }, [base, cover, coverCrop, title, typeLabel, summary, design, designKey, showNumbers, total, own]);
+  }, [base, cover, coverCrop, title, typeLabel, body, design, designKey, showNumbers, total, own]);
 
   const drawDetailsImg = useMemo(() => {
     const n = hasCover ? 2 : 1;

@@ -180,7 +180,6 @@ export default function ServiceLogsAdmin() {
               dateLabel={dateLabel}
               typeLabel={selectedType?.name || ''}
               typeColor={selectedType?.color || ''}
-              summary={form.notes}
               body={form.notes}
               team={imageTeam}
               kicker="خدمة قدّمها"

@@ -1151,7 +1151,9 @@ function statementSlide(ctx, W, H, o) {
 /* ------------------------------------------------------------------ registry */
 
 // Every design gets its dates with English digits.
-const prep = (draw) => (ctx, W, H, o) => draw(ctx, W, H, { ...o, dateLabel: latinDigits(o.dateLabel) });
+// Every design gets its dates with English digits, and the text under the
+// title is always the details (there is no separate short summary).
+const prep = (draw) => (ctx, W, H, o) => draw(ctx, W, H, { ...o, summary: o.body || '', dateLabel: latinDigits(o.dateLabel) });
 
 export const DESIGNS = [
   { key: 'editorial', title: 'تحريري', text: 'صورة كاملة ولوح داكن مائل بحافة حمراء وعنوان كبير', swatch: ['#0c1f15', '#d62a2f'], cover: prep(editorialCover), card: prep(editorialCard) },

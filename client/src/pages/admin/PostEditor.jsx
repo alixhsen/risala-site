@@ -15,9 +15,11 @@ import { api, CATEGORIES, CATEGORY_LABELS, STATUS, formatDate } from '../../lib/
 import { teamsFrom } from '../../lib/teams.js';
 
 const EMPTY = {
-  title: '', category: 'activity', mission_type_id: null, summary: '', body: '',
+  title: '', category: 'activity', mission_type_id: null, body: '',
   cover_url: '', event_date: '', team_name: '', status: 'draft', images: [], paramedic_ids: [],
 };
+// The start of the details, as the site shows it on the post's card.
+const excerpt = (text) => { const t = String(text || '').replace(/\s+/g, ' ').trim(); return t.length > 220 ? `${t.slice(0, 220).replace(/\s+\S*$/, '')}…` : t; };
 const CATEGORY_ICON = { mission: Siren, activity: Activity, news: Newspaper };
 // The thin line above the team's name in the statement image design.
 const KICKER = { mission: 'مهمة نفّذها', activity: 'نشاط أقامه', news: 'خبر صادر عن' };
@@ -70,7 +72,7 @@ export default function PostEditor() {
       .then((p) => {
         setPost({
           ...EMPTY, ...p,
-          summary: p.summary || '', body: p.body || '', cover_url: p.cover_url || '', team_name: p.team_name || '',
+          body: p.body || '', cover_url: p.cover_url || '', team_name: p.team_name || '',
           event_date: p.event_date ? String(p.event_date).slice(0, 10) : '',
           images: p.images || [], paramedic_ids: p.paramedic_ids || [],
         });
@@ -116,7 +118,6 @@ export default function PostEditor() {
     dateLabel: formatDate(post.event_date),
     team: post.team_name,
     body: post.body,
-    summary: post.summary,
   };
 
   const heading = id ? `تعديل ${CATEGORY_LABELS[post.category].one}` : CATEGORY_LABELS[post.category].new;
@@ -183,11 +184,7 @@ export default function PostEditor() {
             </div>
           </FormSection>
 
-          <FormSection icon={FileText} title="المحتوى" help="الملخّص يظهر في البطاقة، والنص يظهر في صفحة المنشور">
-            <label className="field field-wide"><span>ملخّص قصير</span>
-              <input maxLength={500} placeholder="جملة أو جملتان تظهران في البطاقة" value={post.summary} onChange={(e) => set({ summary: e.target.value })} />
-              <small className="field-help">{post.summary.length} / 500</small>
-            </label>
+          <FormSection icon={FileText} title="المحتوى" help="التفاصيل تظهر في صفحة المنشور وفي الصور، وبدايتها تظهر في بطاقة المنشور">
             <label className="field field-wide"><span>{isMission ? 'تفاصيل المهمة' : 'النص الكامل'}</span>
               <textarea rows={9} value={post.body} onChange={(e) => set({ body: e.target.value })} />
               <small className="field-help">افصل الفقرات بسطر فارغ.</small>
@@ -226,7 +223,6 @@ export default function PostEditor() {
               dateLabel={initialInfo.dateLabel}
               typeLabel={initialInfo.typeLabel}
               typeColor={initialInfo.typeColor}
-              summary={post.summary}
               body={post.body}
               team={post.team_name}
               kicker={KICKER[post.category]}
@@ -251,7 +247,7 @@ export default function PostEditor() {
               </div>
               <div className="preview-body">
                 <h3>{post.title || 'عنوان المنشور'}</h3>
-                {post.summary && <p>{post.summary}</p>}
+                {post.body && <p>{excerpt(post.body)}</p>}
                 <small>{formatDate(post.event_date) || 'بلا تاريخ'}</small>
               </div>
             </article>

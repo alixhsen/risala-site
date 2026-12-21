@@ -160,13 +160,20 @@ router.get('/stats', wrap(async (req, res) => {
 // ---------- posts ----------
 const CATEGORIES = ['mission', 'activity', 'news'];
 
+// The site's post cards show the start of the details: there is no separate
+// summary to type any more.
+function excerpt(text, max = 220) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  return t.length > max ? `${t.slice(0, max).replace(/\s+\S*$/, '')}…` : t;
+}
+
 function readPost(body) {
   const category = CATEGORIES.includes(body.category) ? body.category : 'activity';
   return {
     title: str(body.title, 200),
     category,
     mission_type_id: category === 'mission' ? posId(body.mission_type_id) : null,
-    summary: str(body.summary, 500),
+    summary: str(excerpt(body.body), 500),
     body: str(body.body, 20000),
     cover_url: uploadUrl(body.cover_url),
     event_date: dateOnly(body.event_date),

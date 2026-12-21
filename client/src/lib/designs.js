@@ -959,20 +959,27 @@ function statementBand(ctx, W, H, s, th, label, value) {
 }
 
 // Logo in a rounded glass square, with a fading rule under it.
-// The emblem, freestanding with a soft shadow, fitted in a w x h area.
+// The emblem inside a rounded glass square with a thin light border, like
+// the logo box of the reference statement posts. w x h is the square.
 function drawEmblem(ctx, cx, top, w, h, s) {
-  const e = statementEmblem;
-  const k = Math.min(w / e.width, h / e.height), dw = e.width * k, dh = e.height * k;
+  const e = statementEmblem, x = cx - w / 2, r = Math.min(w, h) * 0.2;
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 18 * s; ctx.shadowOffsetY = 4 * s;
-  ctx.drawImage(e, cx - dw / 2, top + (h - dh) / 2, dw, dh);
+  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 22 * s; ctx.shadowOffsetY = 6 * s;
+  rr(ctx, x, top, w, h, r); ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.fill();
   ctx.restore();
+  const g = ctx.createLinearGradient(0, top, 0, top + h);
+  g.addColorStop(0, 'rgba(255,255,255,.14)'); g.addColorStop(1, 'rgba(255,255,255,.04)');
+  rr(ctx, x, top, w, h, r); ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2 * s; ctx.stroke();
+  const pad = Math.min(w, h) * 0.07;
+  const k = Math.min((w - pad * 2) / e.width, (h - pad * 2) / e.height), dw = e.width * k, dh = e.height * k;
+  ctx.drawImage(e, cx - dw / 2, top + (h - dh) / 2, dw, dh);
 }
 
 function statementLogo(ctx, o, cx, top, s, rule) {
   const w = 112 * s, h = 118 * s, x = cx - w / 2;
   if (statementEmblem) {
-    drawEmblem(ctx, cx, top - 6 * s, 150 * s, h + 12 * s, s);
+    drawEmblem(ctx, cx, top - 4 * s, 126 * s, 126 * s, s);
   } else {
     rr(ctx, x, top, w, h, 20 * s); ctx.fillStyle = 'rgba(12,10,8,.5)'; ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.lineWidth = 1.5 * s; ctx.stroke();
@@ -1047,7 +1054,7 @@ function statementCover(ctx, W, H, o) {
   }
   // logo box + date
   const lw = 92 * s, lh = 98 * s, ly = H - 172 * s;
-  if (statementEmblem) drawEmblem(ctx, cx, ly - 14 * s, 140 * s, lh + 28 * s, s);
+  if (statementEmblem) drawEmblem(ctx, cx, ly - 12 * s, 120 * s, 120 * s, s);
   else {
     rr(ctx, cx - lw / 2, ly, lw, lh, 16 * s); ctx.fillStyle = '#000'; ctx.fill();
     ctx.strokeStyle = th.accent(0.9); ctx.lineWidth = 2.5 * s; ctx.stroke();

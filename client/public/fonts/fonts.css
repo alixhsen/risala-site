@@ -13,5 +13,5 @@
 @font-face { font-family: 'Cairo'; font-style: normal; font-weight: 900; font-display: swap; src: url('/fonts/cairo-900-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 /* Dubai Bold: used only for the cover generator's text (matches the reference cover). */
 @font-face { font-family: 'Dubai'; font-style: normal; font-weight: 700; font-display: swap; src: url('/fonts/dubai-bold.ttf') format('truetype'); }
-/* Readex Pro (SIL Open Font License, see readex-pro-OFL.txt): the "بيان" post design. */
-@font-face { font-family: 'Readex Pro'; font-style: normal; font-weight: 160 700; font-display: swap; src: url('/fonts/readex-pro.ttf') format('truetype'); }
+/* Alexandria (SIL Open Font License, see alexandria-OFL.txt): the "بيان" post design. */
+@font-face { font-family: 'Alexandria'; font-style: normal; font-weight: 100 900; font-display: swap; src: url('/fonts/alexandria.ttf') format('truetype'); }

@@ -822,12 +822,29 @@ export function drawPageNumber(ctx, W, H, n, total, key) {
 
 /* =================================================================== */
 /* 5. Statement - flag background, glass cards, numbered quotes          */
-/*    (Readex Pro). Drawn on a 1080 x 1350 grid, scaled to fit the size;  */
+/*    (Alexandria). Drawn on a 1080 x 1350 grid, scaled to fit the size;  */
 /*    the background and the bottom band always fill the full width.      */
 /* =================================================================== */
 
-const RX = '"Readex Pro", "Cairo", "Segoe UI", Tahoma, sans-serif';
+const RX = '"Alexandria", "Cairo", "Segoe UI", Tahoma, sans-serif';
 const fr = (weight, px) => `${weight} ${Math.round(px)}px ${RX}`;
+// Stretched joins (kashida) as in «حـركـة أمـل»: a tatweel after every letter
+// that joins the next one. `n` tatweels each, for the thin display words.
+const JOINS_NEXT = /[بتثجحخسشصضطظعغفقكلمنهيئىـ]/;
+const LETTER = /[\u0621-\u064A]/;
+function kashida(text, n = 1) {
+  const t = String(text || '');
+  let out = '';
+  for (let i = 0; i < t.length; i++) {
+    out += t[i];
+    const next = t[i + 1] || '';
+    // never between lam and alef, which form the «لا» ligature
+    if (JOINS_NEXT.test(t[i]) && LETTER.test(next) && !(t[i] === 'ل' && /[اأإآ]/.test(next))) out += 'ـ'.repeat(n);
+  }
+  return out;
+}
+// Letter spacing for the thin lines (ignored where the browser lacks it).
+function spaced(ctx, px) { if ('letterSpacing' in ctx) ctx.letterSpacing = `${Math.round(px)}px`; }
 const ST = { red: '#df564d' }; // used when the post has no type colour
 // Every colour of the statement design comes from the mission type colour.
 const hexRgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
@@ -967,14 +984,15 @@ function statementTitles(ctx, o, r, top, maxW, s, th) {
     y += ph + 20 * s;
   }
   ctx.textAlign = 'right';
-  ctx.font = fr(250, 48 * s); ctx.fillStyle = '#efe9e2';
-  ctx.fillText(clip(ctx, statementKicker(o), maxW), r, y + 48 * s); y += 68 * s;
-  const head = fitWrapR(ctx, statementHeading(o), 700, 76 * s, 40 * s, maxW, 1);
-  ctx.font = fr(700, head.size); ctx.fillStyle = '#fff';
+  ctx.font = fr(200, 48 * s); ctx.fillStyle = '#efe9e2'; spaced(ctx, 3 * s);
+  ctx.fillText(clip(ctx, statementKicker(o), maxW), r, y + 48 * s); y += 70 * s;
+  spaced(ctx, 0);
+  const head = fitWrapR(ctx, kashida(statementHeading(o)), 600, 74 * s, 40 * s, maxW, 1);
+  ctx.font = fr(600, head.size); ctx.fillStyle = '#fff';
   ctx.fillText(head.lines[0] || '', r, y + head.size * 0.95); y += head.size * 1.15;
   if (o.title) {
-    const t = fitWrapR(ctx, o.title, 500, 42 * s, 28 * s, maxW, 2);
-    ctx.font = fr(500, t.size); ctx.fillStyle = '#f4efe9';
+    const t = fitWrapR(ctx, o.title, 300, 40 * s, 28 * s, maxW, 2);
+    ctx.font = fr(300, t.size); ctx.fillStyle = '#f4efe9';
     y = drawLines(ctx, t.lines, r, y + t.size * 1.15, t.size * 1.4);
   }
   return y;
@@ -989,20 +1007,21 @@ function statementCover(ctx, W, H, o) {
   ctx.textAlign = 'center';
   // The post title is the big line; the team and the type sit under it.
   const big = String(o.title || statementHeading(o));
-  const head = fitWrapR(ctx, big, 700, 104 * s, 60 * s, 1080 * s - 130 * s, 2);
-  ctx.font = fr(700, head.size); ctx.fillStyle = '#fff';
+  const head = fitWrapR(ctx, big, 600, 100 * s, 58 * s, 1080 * s - 130 * s, 2);
+  ctx.font = fr(600, head.size); ctx.fillStyle = '#fff';
   const hl = head.size * 1.2, hy = Y(800) - (head.lines.length - 1) * hl;
   drawLines(ctx, head.lines, cx, hy, hl);
   let y = Y(800) + 30 * s;
   ctx.fillStyle = th.accent(); ctx.fillRect(cx - 60 * s, y, 120 * s, 5 * s);
   y += 30 * s;
   if (o.typeLabel) {
-    ctx.font = fr(250, 64 * s); ctx.fillStyle = '#f2f2f2';
-    ctx.fillText(clip(ctx, o.typeLabel, 900 * s), cx, y + 58 * s); y += 84 * s;
+    ctx.font = fr(200, 64 * s); ctx.fillStyle = '#f2f2f2';
+    const thin = ctx.measureText(kashida(o.typeLabel, 3)).width < 900 * s ? kashida(o.typeLabel, 3) : o.typeLabel;
+    ctx.fillText(clip(ctx, thin, 900 * s), cx, y + 58 * s); y += 84 * s;
   }
   if (o.title && statementHeading(o)) {
-    ctx.font = fr(500, 36 * s); ctx.fillStyle = css(mixRgb(th.a, [255, 255, 255], 0.55));
-    ctx.fillText(clip(ctx, statementHeading(o), 900 * s), cx, y + 40 * s);
+    ctx.font = fr(600, 36 * s); ctx.fillStyle = css(mixRgb(th.a, [255, 255, 255], 0.55));
+    ctx.fillText(clip(ctx, kashida(statementHeading(o)), 900 * s), cx, y + 40 * s);
   }
   // logo box + date
   const lw = 92 * s, lh = 98 * s, ly = H - 172 * s;
@@ -1026,7 +1045,7 @@ function statementCardBox(ctx, x, top, w, bottom, s, th, label) {
   ctx.fillStyle = g; ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 1.5 * s; ctx.stroke();
   const r = x + w - 57 * s;
-  ctx.font = fr(700, 36 * s);
+  ctx.font = fr(600, 34 * s);
   const t = clip(ctx, label, w - 160 * s);
   const lw = ctx.measureText(t).width + 56 * s, lh = 82 * s;
   rr(ctx, r - lw, top + 45 * s, lw, lh, 13 * s);
@@ -1043,7 +1062,7 @@ function statementFooter(ctx, box, bottom, s, th, text) {
   const by = bottom - 44 * s;
   ctx.fillStyle = th.hex;
   ctx.beginPath(); ctx.arc(box.r - 4 * s, by - 9 * s, 6 * s, 0, Math.PI * 2); ctx.fill();
-  ctx.font = fr(400, 25 * s); ctx.fillStyle = '#dcd5cf'; ctx.textAlign = 'right';
+  ctx.font = fr(300, 24 * s); ctx.fillStyle = '#dcd5cf'; ctx.textAlign = 'right';
   ctx.fillText(clip(ctx, text || '', box.r - box.l - 30 * s), box.r - 22 * s, by);
   return y;
 }
@@ -1060,7 +1079,7 @@ function statementCard(ctx, W, H, o) {
   const box = statementCardBox(ctx, X(72), top, 936 * s, bottom, s, th, `${statementHeading(o)} :`);
   const footY = bottom - 92 * s;
   if (o.body) {
-    ctx.font = fr(400, 27 * s); ctx.fillStyle = '#f1ece6'; ctx.textAlign = 'right';
+    ctx.font = fr(300, 26 * s); ctx.fillStyle = '#f1ece6'; ctx.textAlign = 'right';
     const lh = 41 * s, n = Math.max(1, Math.floor((footY - box.top - 46 * s) / lh));
     drawLines(ctx, wrap(ctx, o.body, box.r - box.l, n), box.r, box.top + 56 * s, lh, 20 * s);
   }
@@ -1083,7 +1102,7 @@ function statementPhoto(ctx, W, H, o, th, s) {
   // The association's name under the logo.
   ctx.direction = 'rtl'; ctx.textAlign = 'center';
   ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 10 * s;
-  ctx.font = fr(600, 32 * s); ctx.fillStyle = '#fff';
+  ctx.font = fr(500, 32 * s); ctx.fillStyle = '#fff';
   ctx.fillText(clip(ctx, 'جمعية الرسالة للإسعاف الصحي - بئر حسن', W - 80 * s), W / 2, H - 72 * s);
   ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
 }
@@ -1115,7 +1134,7 @@ function statementSlide(ctx, W, H, o) {
     const room = footY - box.top - 40 * s;
     let size = 40 * s, lines = [];
     for (;;) {
-      ctx.font = fr(400, size);
+      ctx.font = fr(300, size);
       lines = wrap(ctx, o.quote, box.r - box.l, 99);
       if (lines.length * size * 1.85 <= room || size <= 26 * s) break;
       size -= 2 * s;
@@ -1154,6 +1173,6 @@ export const saveDesign = (key) => { try { localStorage.setItem(STORE, key); } c
 // Font weights the designs use; load them before drawing.
 export const loadDesignFonts = () => Promise.all([
   ...[400, 600, 700, 800].map((w) => document.fonts.load(`${w} 40px "Cairo"`, 'نشاط 05')),
-  ...[250, 300, 400, 600, 700].map((w) => document.fonts.load(`${w} 40px "Readex Pro"`, 'بيان 05')),
+  ...[200, 300, 400, 600, 700].map((w) => document.fonts.load(`${w} 40px "Alexandria"`, 'بيان 05')),
   loadStatementAssets(),
 ]);

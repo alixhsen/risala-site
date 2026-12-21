@@ -870,6 +870,7 @@ function stTheme(o) {
 }
 let statementBg = null;
 let statementBgLoad = null;
+let statementEmblem = null;
 // The flag photo behind the statement design (client/public/designs).
 export function loadStatementAssets() {
   if (!statementBgLoad) {
@@ -878,7 +879,13 @@ export function loadStatementAssets() {
       img.onload = () => { statementBg = img; resolve(); };
       img.onerror = () => resolve();
       img.src = '/designs/statement-bg.jpg';
-    });
+    }).then(() => new Promise((resolve) => {
+      // The team's emblem, cut out with a white outline (client/public/designs).
+      const img = new Image();
+      img.onload = () => { statementEmblem = img; resolve(); };
+      img.onerror = () => resolve();
+      img.src = '/designs/statement-logo.png';
+    }));
   }
   return statementBgLoad;
 }
@@ -952,13 +959,27 @@ function statementBand(ctx, W, H, s, th, label, value) {
 }
 
 // Logo in a rounded glass square, with a fading rule under it.
+// The emblem, freestanding with a soft shadow, fitted in a w x h area.
+function drawEmblem(ctx, cx, top, w, h, s) {
+  const e = statementEmblem;
+  const k = Math.min(w / e.width, h / e.height), dw = e.width * k, dh = e.height * k;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 18 * s; ctx.shadowOffsetY = 4 * s;
+  ctx.drawImage(e, cx - dw / 2, top + (h - dh) / 2, dw, dh);
+  ctx.restore();
+}
+
 function statementLogo(ctx, o, cx, top, s, rule) {
   const w = 112 * s, h = 118 * s, x = cx - w / 2;
-  rr(ctx, x, top, w, h, 20 * s); ctx.fillStyle = 'rgba(12,10,8,.5)'; ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.lineWidth = 1.5 * s; ctx.stroke();
-  if (o.logo) {
-    const k = Math.min((w - 26 * s) / o.logo.width, (h - 26 * s) / o.logo.height);
-    ctx.drawImage(o.logo, cx - (o.logo.width * k) / 2, top + h / 2 - (o.logo.height * k) / 2, o.logo.width * k, o.logo.height * k);
+  if (statementEmblem) {
+    drawEmblem(ctx, cx, top - 6 * s, 150 * s, h + 12 * s, s);
+  } else {
+    rr(ctx, x, top, w, h, 20 * s); ctx.fillStyle = 'rgba(12,10,8,.5)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.lineWidth = 1.5 * s; ctx.stroke();
+    if (o.logo) {
+      const k = Math.min((w - 26 * s) / o.logo.width, (h - 26 * s) / o.logo.height);
+      ctx.drawImage(o.logo, cx - (o.logo.width * k) / 2, top + h / 2 - (o.logo.height * k) / 2, o.logo.width * k, o.logo.height * k);
+    }
   }
   if (rule) {
     const y = top + h + 22 * s;
@@ -1026,9 +1047,12 @@ function statementCover(ctx, W, H, o) {
   }
   // logo box + date
   const lw = 92 * s, lh = 98 * s, ly = H - 172 * s;
-  rr(ctx, cx - lw / 2, ly, lw, lh, 16 * s); ctx.fillStyle = '#000'; ctx.fill();
-  ctx.strokeStyle = th.accent(0.9); ctx.lineWidth = 2.5 * s; ctx.stroke();
-  if (o.logo) {
+  if (statementEmblem) drawEmblem(ctx, cx, ly - 14 * s, 140 * s, lh + 28 * s, s);
+  else {
+    rr(ctx, cx - lw / 2, ly, lw, lh, 16 * s); ctx.fillStyle = '#000'; ctx.fill();
+    ctx.strokeStyle = th.accent(0.9); ctx.lineWidth = 2.5 * s; ctx.stroke();
+  }
+  if (o.logo && !statementEmblem) {
     const k = Math.min((lw - 18 * s) / o.logo.width, (lh - 18 * s) / o.logo.height);
     ctx.drawImage(o.logo, cx - (o.logo.width * k) / 2, ly + lh / 2 - (o.logo.height * k) / 2, o.logo.width * k, o.logo.height * k);
   }

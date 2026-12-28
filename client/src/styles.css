@@ -2932,3 +2932,12 @@ button.invoice-preview { padding: 0; cursor: zoom-in; }
 .social-card { grid-template-rows: auto 1fr; align-content: start; }
 .social-card figcaption { align-content: start; }
 .social-card figcaption > .btn { align-self: end; }
+
+/* Team picker: one toggle per field team, several can be on */
+.team-picker { display: flex; flex-wrap: wrap; gap: 8px; }
+.team-picker button { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; transition: background 0.2s, border-color 0.2s, color 0.2s; }
+.team-picker button:hover { border-color: var(--brand-link); color: var(--ink); }
+.team-picker button i { display: grid; place-items: center; width: 20px; height: 20px; border: 1.5px solid currentColor; border-radius: 6px; opacity: 0.55; }
+.team-picker button.on { background: var(--brand-strong); border-color: var(--brand-strong); color: #fff; }
+.team-picker button.on i { opacity: 1; }
+.team-picker button:focus-visible { outline: 3px solid var(--brand-link); outline-offset: 2px; }

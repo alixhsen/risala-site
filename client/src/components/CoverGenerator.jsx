@@ -4,7 +4,7 @@ import { SIZES, BAND_COLORS, drawCover, drawFrame, drawInfoCard, loadImage, inst
 import { designByKey, savedDesign, saveDesign, loadDesignFonts } from '../lib/designs.js';
 import { uploadImage } from '../lib/api.js';
 import DesignPicker from './DesignPicker.jsx';
-import { teamsFrom } from '../lib/teams.js';
+import TeamPicker from './admin/TeamPicker.jsx';
 
 const DRAW = { cover: drawCover, frame: drawFrame, info: drawInfoCard };
 
@@ -286,12 +286,7 @@ export default function CoverGenerator({ settings, initialTitle = '', initialInf
                   <input value={o.dateLabel} maxLength={40} placeholder="مثال: ٥ تشرين الأول ٢٠٢٦" onChange={(e) => set({ dateLabel: e.target.value })} />
                 </label>
               </div>
-              <label className="field"><span>الفريق</span>
-                <select value={o.team} onChange={(e) => set({ team: e.target.value })}>
-                  <option value="">— بدون —</option>
-                  {[...new Set([...teamsFrom(settings), o.team].filter(Boolean))].map((t) => <option key={t} value={t}>{t}</option>)}
-                </select>
-              </label>
+              <TeamPicker settings={settings} value={o.team} onChange={(team) => set({ team })} />
               <label className="field"><span>التفاصيل</span>
                 <textarea rows={5} value={o.body} onChange={(e) => set({ body: e.target.value })} />
               </label>

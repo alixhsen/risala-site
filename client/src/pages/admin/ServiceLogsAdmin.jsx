@@ -10,7 +10,7 @@ import ImageInput from '../../components/ImageInput.jsx';
 import CoverGenerator from '../../components/CoverGenerator.jsx';
 import SocialPost from '../../components/SocialPost.jsx';
 import { api, formatDate, MONTHS_AR, todayIso } from '../../lib/api.js';
-import { teamsFrom } from '../../lib/teams.js';
+import TeamPicker from '../../components/admin/TeamPicker.jsx';
 
 const today = todayIso;
 const EMPTY = { service_type_id: '', title: '', cover_url: '', member_ids: [], quantity: 1, service_date: today(), notes: '' };
@@ -167,12 +167,7 @@ export default function ServiceLogsAdmin() {
           </FormSection>
 
           <FormSection icon={Share2} title="صور التواصل الاجتماعي" help="تُنشأ تلقائياً من بيانات الخدمة أعلاه، بمقاس عمودي جاهز لإنستغرام وفيسبوك">
-            <label className="field"><span>الفريق على الصور</span>
-              <select value={imageTeam} onChange={(e) => setImageTeam(e.target.value)}>
-                <option value="">— بدون —</option>
-                {teamsFrom(settings).map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
-            </label>
+            <TeamPicker label="الفرق على الصور" settings={settings} value={imageTeam} onChange={setImageTeam} />
             <SocialPost
               settings={settings}
               title={form.title}

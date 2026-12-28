@@ -1,4 +1,5 @@
 import { ltrText } from './bidi.js';
+import { teamsOf, teamsWord } from './teams.js';
 // Canvas drawing for the photo generator. Pure functions: give them a 2D
 // context, a size and the options, and they paint the finished image.
 
@@ -359,12 +360,12 @@ export function drawInfoCard(ctx, W, H, o) {
   };
   divider();
 
-  const names = o.team ? [String(o.team).trim()].filter(Boolean) : [];
+  const names = teamsOf(o.team);
   if (names.length) {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#55615b';
     ctx.font = `700 ${27 * s}px ${FONT}`;
-    ctx.fillText('الفريق', W - pad, y);
+    ctx.fillText(teamsWord(o.team), W - pad, y);
     y += 46 * s;
     const rows = drawChips(ctx, names, W - pad, y, W - pad * 2, s, color);
     y += rows * (52 * s + 12 * s) + 14 * s;
@@ -514,7 +515,7 @@ export function drawSocial(ctx, W, H, o) {
   ctx.font = `900 ${54 * s}px ${FONT}`;
   const titleLines = o.title ? wrapLines(ctx, o.title, maxW, 2) : [];
   const dateH = o.dateLabel ? 5 * s + 20 * s + 26 * s : 0;
-  const names = o.team ? [String(o.team).trim()].filter(Boolean) : [];
+  const names = teamsOf(o.team);
   const teamLabelH = names.length ? 28 * s : 0;
   const chipRowH = 46 * s, chipGapY = 10 * s;
   const chipRows = names.length ? countChipRows(ctx, names, maxW, s) : 0;
@@ -578,7 +579,7 @@ export function drawSocial(ctx, W, H, o) {
     ctx.font = `800 ${20 * s}px ${FONT}`;
     ctx.fillStyle = '#9fb6a6';
     ctx.textAlign = 'right';
-    ctx.fillText('الفريق', right, y + teamLabelH * 0.7);
+    ctx.fillText(teamsWord(o.team), right, y + teamLabelH * 0.7);
     y += teamLabelH;
     drawGlassChips(ctx, names, right, y, maxW, s, color);
     y += chipsH + gap;

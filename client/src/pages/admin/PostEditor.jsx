@@ -12,7 +12,8 @@ import TypeBadge from '../../components/TypeBadge.jsx';
 import { FormSection, SaveBar } from '../../components/admin/AdminPage.jsx';
 import { useDialog } from '../../components/admin/Dialog.jsx';
 import { api, CATEGORIES, CATEGORY_LABELS, STATUS, formatDate } from '../../lib/api.js';
-import { teamsFrom } from '../../lib/teams.js';
+import { teamsLabel, teamsWord } from '../../lib/teams.js';
+import TeamPicker from '../../components/admin/TeamPicker.jsx';
 
 const EMPTY = {
   title: '', category: 'activity', mission_type_id: null, body: '',
@@ -108,7 +109,6 @@ export default function PostEditor() {
   const isMission = post.category === 'mission';
   const missionType = missionTypes.data.find((t) => t.id === post.mission_type_id);
   const CatIcon = CATEGORY_ICON[post.category] || FileText;
-  const teams = teamsFrom(settings);
   // Feeds both the info-card and the Instagram/social-post generator modes -
   // available for every category, not just missions, so a type label and
   // date are always ready even where there's no mission type to pull from.
@@ -165,12 +165,6 @@ export default function PostEditor() {
               <label className="field"><span>التاريخ</span>
                 <input type="date" value={post.event_date} onChange={(e) => set({ event_date: e.target.value })} />
               </label>
-              <label className="field"><span>الفريق</span>
-                <select value={post.team_name} onChange={(e) => set({ team_name: e.target.value })}>
-                  <option value="">— اختر الفريق —</option>
-                  {[...new Set([...teams, post.team_name].filter(Boolean))].map((t) => <option key={t} value={t}>{t}</option>)}
-                </select>
-              </label>
               {isMission && (
                 <label className="field"><span>نوع المهمة</span>
                   <select value={post.mission_type_id || ''} onChange={(e) => set({ mission_type_id: e.target.value ? Number(e.target.value) : null })}>
@@ -182,6 +176,7 @@ export default function PostEditor() {
                 </label>
               )}
             </div>
+            <TeamPicker settings={settings} value={post.team_name} onChange={(team_name) => set({ team_name })} />
           </FormSection>
 
           <FormSection icon={FileText} title="المحتوى" help="التفاصيل تظهر في صفحة المنشور وفي الصور، وبدايتها تظهر في بطاقة المنشور">
@@ -255,7 +250,7 @@ export default function PostEditor() {
           <div className="preview-meta">
             <div><span>الحالة</span><strong>{STATUS[post.status]}</strong></div>
             <div><span>الصور الإضافية</span><strong>{post.images.length}</strong></div>
-            {post.team_name && <div><span>الفريق</span><strong>{post.team_name}</strong></div>}
+            {post.team_name && <div><span>{teamsWord(post.team_name)}</span><strong>{teamsLabel(post.team_name)}</strong></div>}
             {isMission && <div><span>المشاركون</span><strong>{post.paramedic_ids.length}</strong></div>}
           </div>
         </aside>

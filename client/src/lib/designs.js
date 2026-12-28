@@ -9,6 +9,8 @@
 //   title, typeLabel, dateLabel, summary, team, body
 //   photoH                                - details card: photo height (share of H)
 
+import { teamsLabel, teamsTile, teamsWord } from './teams.js';
+
 const FONT = '"Cairo", "Segoe UI", Tahoma, sans-serif';
 const C = { green: '#1f8a3b', deep: '#0d3b22', ink: '#0c1f15', red: '#d62a2f', gold: '#c9a45c', cream: '#f7f2e8', paper: '#f5f4ef', mute: '#6b746e' };
 
@@ -190,7 +192,7 @@ function teamPill(ctx, team, right, top, maxW, s, st) {
   ctx.fillStyle = st.fg; ctx.textAlign = 'right'; ctx.fillText(text, right - 48 * s, top + h * 0.66);
   return top + h;
 }
-const teamOf = (o) => String(o.team || '').trim();
+const teamOf = (o) => teamsLabel(o.team);
 
 // "5 تشرين الأول 2026" -> { day: '5', rest: 'تشرين الأول 2026' }. A weekday
 // before the day ("الأحد، 5 ...") is dropped from the big date blocks.
@@ -339,7 +341,7 @@ function editorialCard(ctx, W, H, o) {
   const team = teamOf(o);
   if (team) {
     ctx.font = f(700, 22 * s); ctx.fillStyle = C.gold; ctx.textAlign = 'right';
-    ctx.fillText('الفريق', box.r, y + 24 * s);
+    ctx.fillText(teamsWord(o.team), box.r, y + 24 * s);
     y = teamPill(ctx, team, box.r, y + 44 * s, maxW, s, { bg: 'rgba(255,255,255,.08)', stroke: 'rgba(255,255,255,.2)', fg: '#fff', accent }) + 38 * s;
     ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(box.l, y, maxW, 1.5 * s);
     y += 26 * s;
@@ -454,7 +456,7 @@ function minimalCard(ctx, W, H, o) {
     y = drawLines(ctx, t.lines, r, y + t.size * 1.05, t.size * 1.4) + 4 * s;
   }
   // info tiles
-  const tiles = [['التاريخ', o.dateLabel], ['النوع', o.typeLabel], ['الفريق', teamOf(o)]].filter(([, v]) => v);
+  const tiles = [['التاريخ', o.dateLabel], ['النوع', o.typeLabel], teamsTile(o.team)].filter(([, v]) => v);
   if (tiles.length) {
     const gap = 16 * s, cw = (maxW - gap * (tiles.length - 1)) / tiles.length, th = 112 * s;
     tiles.forEach(([k, v], i) => {
@@ -583,13 +585,13 @@ function nightCard(ctx, W, H, o) {
     y = drawLines(ctx, t.lines, r, y + t.size * 1.1, t.size * 1.42) + 10 * s;
   }
   const d = dateParts(o.dateLabel);
-  const stats = [[d.day ? bigDay(d.day) : d.rest, d.day ? d.rest : 'التاريخ'], [o.typeLabel, 'النوع'], [teamOf(o), 'الفريق']].filter(([v]) => v);
+  const stats = [[d.day ? bigDay(d.day) : d.rest, d.day ? d.rest : 'التاريخ'], [o.typeLabel, 'النوع'], [...teamsTile(o.team)].reverse()].filter(([v]) => v);
   if (stats.length) {
     const gap = 20 * s, sw = (maxW - gap * (stats.length - 1)) / stats.length, sh = 140 * s;
     stats.forEach(([big, small], i) => {
       const x = r - (i + 1) * sw - i * gap;
       glass(ctx, o, W, H, x, y, sw, sh, 24 * s, s);
-      const bf = fitWrap(ctx, big, 800, 50 * s, 22 * s, sw - 52 * s, 1);
+      const bf = fitWrap(ctx, big, 800, 50 * s, 16 * s, sw - 52 * s, 1);
       ctx.font = f(800, bf.size); ctx.fillStyle = '#fff'; ctx.textAlign = 'right'; ctx.fillText(bf.lines[0] || '', x + sw - 26 * s, y + 72 * s);
       ctx.font = f(600, 21 * s); ctx.fillStyle = C.gold; ctx.fillText(small, x + sw - 26 * s, y + 112 * s);
     });
@@ -712,7 +714,7 @@ function heritageCard(ctx, W, H, o) {
   const team = teamOf(o);
   if (team) {
     ornament(ctx, cx, y, 300 * s, s); y += 50 * s;
-    ctx.textAlign = 'center'; ctx.font = f(700, 23 * s); ctx.fillStyle = '#7a6a45'; ctx.fillText('الفريق', cx, y);
+    ctx.textAlign = 'center'; ctx.font = f(700, 23 * s); ctx.fillStyle = '#7a6a45'; ctx.fillText(teamsWord(o.team), cx, y);
     ctx.font = f(800, 34 * s); ctx.fillStyle = C.deep; ctx.fillText(clip(ctx, team, maxW), cx, y + 46 * s);
     y += 82 * s;
   }
@@ -996,7 +998,7 @@ function statementLogo(ctx, o, cx, top, s, rule) {
   }
 }
 
-const statementHeading = (o) => String(o.team || o.line3 || o.line1 || '').trim();
+const statementHeading = (o) => String(teamOf(o) || o.line3 || o.line1 || '').trim();
 const statementKicker = (o) => String(o.kicker || 'صادر عن').trim();
 
 // Pill + thin kicker + bold heading + one-line topic, right aligned.
@@ -1016,7 +1018,7 @@ function statementTitles(ctx, o, r, top, maxW, s, th) {
   ctx.font = fr(200, 48 * s); ctx.fillStyle = '#efe9e2'; spaced(ctx, 3 * s);
   ctx.fillText(clip(ctx, statementKicker(o), maxW), r, y + 48 * s); y += 70 * s;
   spaced(ctx, 0);
-  const head = fitWrapR(ctx, kashida(statementHeading(o)), 600, 74 * s, 40 * s, maxW, 1);
+  const head = fitWrapR(ctx, kashida(statementHeading(o)), 600, 74 * s, 28 * s, maxW, 1);
   ctx.font = fr(600, head.size); ctx.fillStyle = '#fff';
   ctx.fillText(head.lines[0] || '', r, y + head.size * 0.95); y += head.size * 1.15;
   if (o.title) {

@@ -177,7 +177,7 @@ function readPost(body) {
     body: str(body.body, 20000),
     cover_url: uploadUrl(body.cover_url),
     event_date: dateOnly(body.event_date),
-    team_name: str(body.team_name, 100),
+    team_name: str(body.team_name, 500), // one team per line
   };
 }
 
